@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "LED Now Playing",
+  "version": "1.0.0",
+  "description": "YouTube'da çalanı şifreleyip iPad'deki LED ekrana gönderir.",
+  "permissions": ["storage"],
+  "host_permissions": ["https://ntfy.sh/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [{ "matches": ["https://www.youtube.com/*", "https://music.youtube.com/*"], "js": ["content.js"] }],
+  "action": { "default_title": "LED Now Playing", "default_popup": "popup.html" }
+}

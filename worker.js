@@ -1,71 +1,57 @@
 // Runs one DevPixel module. A worker per module keeps their globals apart and lets httpGet block safely.
 (function () {
+  importScripts("font.js");
   var params = location.search.slice(1).split("&"); // module id, panel height
-  var W = 64, H = Number(params[1]), OFF = 26; // OFF: grey of an unlit LED
-  var pixels = new Uint8ClampedArray(W * H * 4);
+  // A module's pixel is DOTS x DOTS LEDs, so that text can have finer letters. OFF: grey of an unlit LED.
+  var W = 64, H = Number(params[1]), DOTS = 3, OFF = 18;
+  var pixels = new Uint8ClampedArray(W * H * DOTS * DOTS * 4), dark = new Uint8ClampedArray(pixels.length);
+  for (var i = 0; i < dark.length; i++) dark[i] = i % 4 === 3 ? 255 : OFF;
 
-  // 5 rows per glyph. The app's own font is not public; sizes follow the modules' preview images.
-  var FONT = {
-    A: ".#.|#.#|###|#.#|#.#", B: "##.|#.#|##.|#.#|##.", C: "###|#..|#..|#..|###", D: "##.|#.#|#.#|#.#|##.",
-    E: "###|#..|##.|#..|###", F: "###|#..|##.|#..|#..", G: "###|#..|#.#|#.#|###", H: "#.#|#.#|###|#.#|#.#",
-    I: "###|.#.|.#.|.#.|###", J: "..#|..#|..#|#.#|###", K: "#.#|#.#|##.|#.#|#.#", L: "#..|#..|#..|#..|###",
-    M: "#...#|##.##|#.#.#|#...#|#...#", N: "#..#|##.#|#.##|#..#|#..#", O: "###|#.#|#.#|#.#|###", P: "###|#.#|###|#..|#..",
-    Q: "###|#.#|#.#|###|..#", R: "##.|#.#|##.|#.#|#.#", S: "###|#..|###|..#|###", T: "###|.#.|.#.|.#.|.#.",
-    U: "#.#|#.#|#.#|#.#|###", V: "#.#|#.#|#.#|#.#|.#.", W: "#...#|#...#|#.#.#|##.##|#...#", X: "#.#|#.#|.#.|#.#|#.#",
-    Y: "#.#|#.#|.#.|.#.|.#.", Z: "###|..#|.#.|#..|###",
-    0: "###|#.#|#.#|#.#|###", 1: ".#.|##.|.#.|.#.|###", 2: "###|..#|###|#..|###", 3: "###|..#|###|..#|###",
-    4: "#.#|#.#|###|..#|..#", 5: "###|#..|###|..#|###", 6: "###|#..|###|#.#|###", 7: "###|..#|..#|..#|..#",
-    8: "###|#.#|###|#.#|###", 9: "###|#.#|###|..#|###",
-    " ": "..|..|..|..|..", ".": ".|.|.|.|#", ",": "..|..|..|.#|#.", ":": ".|#|.|#|.", "-": "...|...|###|...|...",
-    "+": "...|.#.|###|.#.|...", "$": ".##|##.|.#.|.##|##.", "°": ".#.|#.#|.#.|...|...", "%": "#.#|..#|.#.|#..|#.#", "/": "..#|..#|.#.|#..|#..",
-    "?": "###|..#|.#.|...|.#.", "!": "#|#|#|.|#", "(": ".#|#.|#.|#.|.#", ")": "#.|.#|.#|.#|#."
-  };
-  // Turkish letters: base letter plus marks as [x, y] from its top left.
-  var MARKED = {
-    "İ": ["I", [[1, -2]]], "Ş": ["S", [[1, 5]]], "Ç": ["C", [[1, 5]]],
-    "Ğ": ["G", [[1, -2]]], "Ü": ["U", [[0, -2], [2, -2]]], "Ö": ["O", [[0, -2], [2, -2]]]
-  };
-
-  function glyph(ch) {
-    var marked = MARKED[ch];
-    return { rows: (FONT[marked ? marked[0] : ch] || FONT["?"]).split("|"), marks: marked ? marked[1] : [] };
+  function light(x, y, size, color) {
+    var rgb = parseInt(String(color || "#FFFFFF").slice(1), 16);
+    var r = Math.max(OFF, rgb >> 16 & 255), g = Math.max(OFF, rgb >> 8 & 255), b = Math.max(OFF, rgb & 255);
+    for (var py = Math.max(0, y); py < Math.min(H * DOTS, y + size); py++) for (var px = Math.max(0, x); px < Math.min(W * DOTS, x + size); px++) {
+      var at = (py * W * DOTS + px) * 4;
+      pixels[at] = r;
+      pixels[at + 1] = g;
+      pixels[at + 2] = b;
+      pixels[at + 3] = 255;
+    }
   }
-  function letters(text) { return String(text).toUpperCase().split("").map(glyph); }
+
+  // Large text has glyphs of its own where the font has them, else the small ones are enlarged.
+  var parsed = {};
+  function glyph(ch, scale) {
+    if (parsed[scale + ch]) return parsed[scale + ch];
+    var small = LED_FONT[1], base = small[ch] ? ch : ch.normalize("NFD")[0]; // É becomes E
+    if (!small[base]) base = "?";
+    var own = LED_FONT[scale] && LED_FONT[scale][base];
+    var numbers = (own || small[base]).split(" ").map(function (n) { return parseInt(n, 36); });
+    return parsed[scale + ch] = { width: numbers[0], rows: numbers.slice(1), dot: own ? 1 : scale, bits: numbers[0] * DOTS * (own ? scale : 1) };
+  }
+  function letters(text, scale) { return String(text).toUpperCase().split("").map(function (ch) { return glyph(ch, scale); }); }
 
   self.WIDTH = W;
   self.HEIGHT = H;
   self.LANGUAGE = "tr";
   self.log = function (text) { console.log(params[0] + ": " + text); };
 
-  self.setPixel = function (x, y, color) {
-    x = Math.floor(x);
-    y = Math.floor(y);
-    if (!(x >= 0 && x < W && y >= 0 && y < H)) return;
-    var rgb = parseInt(String(color || "#FFFFFF").slice(1), 16), at = (y * W + x) * 4;
-    pixels[at] = Math.max(OFF, rgb >> 16 & 255);
-    pixels[at + 1] = Math.max(OFF, rgb >> 8 & 255);
-    pixels[at + 2] = Math.max(OFF, rgb & 255);
-  };
-  self.fill = function (color) {
-    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) self.setPixel(x, y, color);
-  };
-  self.clear = function () { self.fill("#000000"); };
+  self.setPixel = function (x, y, color) { light(Math.floor(x) * DOTS, Math.floor(y) * DOTS, DOTS, color); };
+  self.fill = function (color) { light(0, 0, W * DOTS, color); };
+  self.clear = function () { pixels.set(dark); };
 
   self.textWidth = function (text, scale) {
-    var width = letters(text).reduce(function (sum, g) { return sum + g.rows[0].length + 1; }, 0);
+    var width = letters(text, 1).reduce(function (sum, g) { return sum + g.width + 1; }, 0);
     return Math.max(0, width - 1) * (scale || 1);
   };
   self.drawText = function (text, x, y, color, scale) {
     scale = scale || 1;
-    function dot(gx, gy) {
-      for (var i = 0; i < scale * scale; i++) self.setPixel(x + gx * scale + i % scale, y + gy * scale + Math.floor(i / scale), color);
-    }
-    letters(text).forEach(function (g) {
-      g.rows.forEach(function (row, r) {
-        for (var c = 0; c < row.length; c++) if (row[c] === "#") dot(c, r);
+    letters(text, scale).forEach(function (g) {
+      var left = Math.round(x * DOTS), top = Math.round((y - 2 * scale) * DOTS);
+      if (left < W * DOTS && left + g.bits * g.dot > 0) g.rows.forEach(function (row, r) {
+        for (var c = 0; c < g.bits; c++) if (row >> (g.bits - 1 - c) & 1) light(left + c * g.dot, top + r * g.dot, g.dot, color);
       });
-      g.marks.forEach(function (m) { dot(m[0], m[1]); });
-      x += (g.rows[0].length + 1) * scale;
+      x += (g.width + 1) * scale;
     });
   };
 
@@ -82,7 +68,6 @@
   var manifest = JSON.parse(get(folder + "manifest.json", 10000));
   var config = {};
   manifest.inputs.forEach(function (input) { config[input.key] = input.default; });
-  for (var i = 3; i < pixels.length; i += 4) pixels[i] = 255;
 
   importScripts(folder + "module.js");
 
@@ -92,7 +77,8 @@
     self.postMessage(pixels);
   }
   self.onmessage = function (e) {
-    self.handleAction(e.data);
+    if (typeof e.data === "string") self.handleAction(e.data);
+    else self.receive(e.data);
     frame();
   };
   setInterval(frame, manifest.refreshInterval * 1000);

@@ -1,0 +1,31 @@
+// Tells the background what this tab plays. Muted videos, such as the previews on the home page, don't count.
+let sent = "null", sentEnd = 0, last = "null";
+
+function current() {
+  const video = [...document.querySelectorAll("video")].find((v) => !v.paused && !v.ended && !v.muted && v.volume > 0);
+  if (!video) return null;
+  const meta = navigator.mediaSession.metadata;
+  return {
+    title: (meta?.title || document.title.replace(/^\(\d+\) | - YouTube( Music)?$/g, "")).slice(0, 120),
+    artist: (meta?.artist || "").slice(0, 60),
+    end: Number.isFinite(video.duration) ? Date.now() + (video.duration - video.currentTime) * 1000 / video.playbackRate : null
+  };
+}
+
+function tell(track) {
+  sent = track ? track.title + "\n" + track.artist : "null";
+  sentEnd = track?.end ?? 0;
+  chrome.runtime.sendMessage(track).catch(() => {});
+}
+
+const timer = setInterval(() => {
+  if (!chrome.runtime?.id) return clearInterval(timer); // the extension was updated or removed
+  if (document.querySelector(".ad-showing")) return;
+  const track = current(), now = track ? track.title + "\n" + track.artist : "null";
+  // Two equal looks in a row, so that skipping through songs sends only the last one.
+  const steady = now === last;
+  last = now;
+  if (steady && (now !== sent || Math.abs((track?.end ?? 0) - sentEnd) > 30000)) tell(track);
+}, 2000);
+
+addEventListener("pagehide", () => { if (sent !== "null") tell(null); });

@@ -13,9 +13,9 @@
   #grid { display: flex; flex-wrap: wrap; justify-content: space-between; align-content: space-between; }
   .panel {
     position: relative; flex: none; margin: 0; padding: 0; border: 0;
-    width: calc(var(--cell) * 64); height: calc(var(--cell) * var(--rows));
+    width: calc(var(--cell) * 192); height: calc(var(--cell) * var(--rows) * 3);
     background: #000; color: #f87171; font: 16px -apple-system, sans-serif;
-    touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
   }
   .panel:focus { outline: none; }
   .panel:focus-visible { outline: 2px solid #fff; }
@@ -23,7 +23,7 @@
   /* Black grid with round holes: turns each scaled canvas pixel into an LED. */
   .mask {
     position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-    background: radial-gradient(circle closest-side, transparent 82%, #000 92%) 0 0 / var(--cell) var(--cell);
+    background: radial-gradient(circle closest-side, transparent 88%, #000 98%) 0 0 / var(--cell) var(--cell);
   }
   .error { position: relative; }
 </style>
@@ -31,10 +31,12 @@
 <body>
 <div id="top"></div>
 <div id="grid"></div>
+<script src="extension/crypto.js"></script>
 <script>
 // The first module fills the top panel; the others share the grid below, four to a page.
 // `tap` lists the module's own actions, run in turn on each tap. Swiping sideways shows one module
 // alone, swiping again goes back. Swiping up or down turns the page.
+// The last module, the music, isn't on a page: while a song plays it takes the last place of each page.
 var MODULES = [
   { id: "clock", rows: 27, tap: [] },
   { id: "tr-gold-price", rows: 16, tap: ["ceyrek", "tam", "ons", "gram"] },
@@ -44,27 +46,36 @@ var MODULES = [
   { id: "earthquake", rows: 16, tap: [] },
   { id: "crypto", rows: 16, tap: [] },
   { id: "focus", rows: 16, tap: ["toggle"] },
-  { id: "year", rows: 16, tap: [] }
+  { id: "year", rows: 16, tap: [] },
+  { id: "music", rows: 16, tap: [] }
 ];
 var GAP = 16, PER_PAGE = 4, PAGE_MS = 20000, AFTER_TOUCH_MS = 60000;
-var page = 0, timer = null;
+var MUSIC = MODULES[MODULES.length - 1], PAGES = Math.ceil((MODULES.length - 2) / PER_PAGE);
+var page = 0, timer = null, playing = false;
 var alone = null; // the panel shown by itself
 var grid = document.getElementById("grid");
+
+function visible(module, index) {
+  if (alone) return alone === module.panel;
+  if (!index) return true;
+  if (module === MUSIC) return playing;
+  return Math.floor((index - 1) / PER_PAGE) === page && !(playing && index % PER_PAGE === 0);
+}
 
 function layout() {
   var w = innerWidth, h = innerHeight, columns = w > h ? 2 : 1;
   var rows = PER_PAGE / columns;
-  // Half CSS pixels are whole pixels on a Retina screen.
+  // Each module pixel is 3x3 LEDs, see worker.js; a cell is one LED. Half CSS pixels are whole pixels on a Retina screen.
   function snap(cell) { return Math.floor(cell * 2) / 2; }
   // Below the grid's share, the clock is up to twice as large per LED.
-  var small = snap(Math.min((w - GAP * (columns - 1)) / (64 * columns), (h - GAP * (rows + 2)) / (16 * rows + 27 * (columns === 2 ? 1.5 : 1))));
-  var big = snap(Math.min(w / 64, (h - GAP * (rows + 2) - 16 * rows * small) / 27));
-  grid.style.width = small * 64 * columns + GAP * (columns - 1) + "px";
-  grid.style.height = small * 16 * rows + GAP * (rows - 1) + "px";
+  var small = snap(Math.min((w - GAP * (columns - 1)) / (192 * columns), (h - GAP * (rows + 2)) / (48 * rows + 81 * (columns === 2 ? 1.5 : 1))));
+  var big = snap(Math.min(w / 192, (h - GAP * (rows + 2) - 48 * rows * small) / 81));
+  grid.style.width = small * 192 * columns + GAP * (columns - 1) + "px";
+  grid.style.height = small * 48 * rows + GAP * (rows - 1) + "px";
   MODULES.forEach(function (module, index) {
     var panel = module.panel;
-    panel.style.display = (alone ? alone === panel : !index || Math.floor((index - 1) / PER_PAGE) === page) ? "" : "none";
-    panel.style.setProperty("--cell", (alone ? snap(Math.min(w / 64, h / module.rows)) : module === MODULES[0] ? big : small) + "px");
+    panel.style.display = visible(module, index) ? "" : "none";
+    panel.style.setProperty("--cell", (alone ? snap(Math.min(w / 192, h / (module.rows * 3))) : module === MODULES[0] ? big : small) + "px");
   });
   if (alone) {
     grid.style.width = "auto";
@@ -73,7 +84,7 @@ function layout() {
 }
 
 function turnPage() {
-  page = (page + 1) % Math.ceil((MODULES.length - 1) / PER_PAGE);
+  page = (page + 1) % PAGES;
   layout();
 }
 // Pages turn by themselves, but wait longer after a touch.
@@ -90,12 +101,12 @@ MODULES.forEach(function (module, index) {
   panel.className = "panel";
   panel.style.setProperty("--rows", module.rows);
   panel.setAttribute("aria-label", module.id);
-  panel.innerHTML = '<canvas width="64" height="' + module.rows + '"></canvas><span class="mask"></span><span class="error"></span>';
+  panel.innerHTML = '<canvas width="192" height="' + module.rows * 3 + '"></canvas><span class="mask"></span><span class="error"></span>';
   (index ? grid : document.getElementById("top")).appendChild(panel);
 
   var ctx = panel.querySelector("canvas").getContext("2d");
-  var image = ctx.createImageData(64, module.rows);
-  var worker = new Worker("worker.js?" + module.id + "&" + module.rows);
+  var image = ctx.createImageData(192, module.rows * 3);
+  var worker = module.worker = new Worker("worker.js?" + module.id + "&" + module.rows);
   worker.onmessage = function (e) {
     image.data.set(e.data);
     ctx.putImageData(image, 0, 0);
@@ -129,6 +140,64 @@ document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { p
 addEventListener("resize", layout);
 layout();
 schedule(PAGE_MS);
+
+// Music: the browser extension on the Mac publishes the encrypted song on ntfy.sh, this page reads it.
+var channel = null, seen = null, track = null;
+
+function showMusic() {
+  // A song ends by itself when no further message comes, for example because the Mac went to sleep.
+  var on = Boolean(track && track.title && Date.now() < (track.end || track.at + 4 * 3600000) + 30000);
+  if (on === playing) return;
+  playing = on;
+  if (!on && alone === MUSIC.panel) alone = null;
+  layout();
+}
+
+async function poll() {
+  try {
+    if (channel) {
+      var from = channel;
+      var answer = await fetch(from.url + "/json?poll=1&since=latest", { cache: "no-store" });
+      var message = answer.ok && JSON.parse((await answer.text()).trim().split("\n").pop() || "null");
+      if (message && message.event === "message" && message.id !== seen) {
+        var next = await LedCrypto.unseal(from.key, message.message);
+        if (from !== channel) return; // the code changed meanwhile
+        seen = message.id;
+        track = next;
+        if (track.title) MUSIC.worker.postMessage(track);
+      }
+    }
+  } catch (e) {
+    console.log("music: " + e);
+  }
+  showMusic();
+}
+setInterval(poll, 10000);
+
+async function connect(code) {
+  channel = seen = track = null;
+  if (code) channel = await LedCrypto.open(code);
+  poll();
+}
+
+function askCode() {
+  var text = prompt("Müzik kodu (Brave'deki extension'da yazar). Kapatmak için boş bırak.");
+  if (text === null) return;
+  var code = LedCrypto.clean(text);
+  if (text.trim() && !code) return alert("Bu kod geçerli değil. 20 harf ve rakam olmalı.");
+  if (code) localStorage.setItem("music-code", code);
+  else localStorage.removeItem("music-code");
+  connect(code);
+  alert(code ? "Kaydedildi. Mac'te YouTube çalınca şarkı burada çıkar." : "Müzik kapatıldı.");
+}
+
+// Holding the clock for a second asks for the code.
+var hold = null;
+MODULES[0].panel.addEventListener("touchstart", function () { hold = setTimeout(askCode, 1000); });
+["touchend", "touchmove", "touchcancel"].forEach(function (name) {
+  MODULES[0].panel.addEventListener(name, function () { clearTimeout(hold); });
+});
+connect(localStorage.getItem("music-code"));
 </script>
 </body>
 </html>

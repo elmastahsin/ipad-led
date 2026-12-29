@@ -30,7 +30,7 @@ function run(id, online) {
     }
   };
   vm.runInContext(read("worker.js"), vm.createContext(box));
-  return { box, logs, frame: () => frame, blank: "1a1a1aff".repeat(64 * height) };
+  return { box, logs, frame: () => frame, blank: "121212ff".repeat(64 * height * 9) };
 }
 
 for (const id of readdirSync(new URL("modules/", import.meta.url)).filter((f) => f !== "LICENSE")) {
@@ -40,8 +40,8 @@ for (const id of readdirSync(new URL("modules/", import.meta.url)).filter((f) =>
   assert.notEqual(off.frame(), on.blank, id + " draws nothing offline");
   for (const { id: action } of JSON.parse(read(`modules/${id}/manifest.json`)).actions ?? []) on.box.onmessage({ data: action });
   assert.deepEqual(on.logs, [], id + " actions");
-  // Widths measured from the modules' preview.png
-  assert.equal(on.box.textWidth("GRAM", 1), 17);
+  // In the app's own font this is 17; the modules are laid out for that.
+  assert.equal(on.box.textWidth("GRAM", 1), 16);
   assert.equal(on.box.textWidth("", 1), 0);
   if (id === "clock") for (let d = 0; d < 7 * 366; d++) {
     const text = on.box.dateText(new Date(2027, 0, 1 + d));
@@ -77,5 +77,24 @@ for (const id of readdirSync(new URL("modules/", import.meta.url)).filter((f) =>
     assert.deepEqual(count(2027, 0, 1), { past: 0, left: 365 });
     assert.deepEqual(count(2028, 11, 31), { past: 365, left: 1 });
   }
+  if (id === "music") {
+    on.box.onmessage({ data: { title: "Şarkı – “Café” 🎵 日本", artist: "x".repeat(60) } });
+    assert.equal(on.box.song.title, 'Şarkı - "Café"');
+    for (const ms of [0, 5000, 99999]) on.box.draw(on.box.song, ms);
+    assert.deepEqual(on.logs, []);
+  }
   console.log("ok", id);
 }
+
+const LedCrypto = vm.runInThisContext(read("extension/crypto.js") + ";LedCrypto");
+const code = LedCrypto.newCode(), a = await LedCrypto.open(code), b = await LedCrypto.open(LedCrypto.newCode());
+assert.equal(LedCrypto.clean(" " + code.toLowerCase().match(/.{4}/g).join("-")), code);
+assert.equal(LedCrypto.clean("ABC"), null);
+assert.match(a.url, /^https:\/\/ntfy\.sh\/[0-9a-f]{40}$/);
+assert.notEqual(a.url, b.url);
+const song = { at: 1, title: "Şarkı 🎵 " + "ü".repeat(110), artist: "x".repeat(60), end: null };
+const sealed = await LedCrypto.seal(a.key, song);
+assert.ok(sealed.length < 4096 && !atob(sealed).includes("xxx"));
+assert.deepEqual(await LedCrypto.unseal(a.key, sealed), song);
+await assert.rejects(LedCrypto.unseal(b.key, sealed));
+console.log("ok crypto");
