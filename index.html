@@ -200,7 +200,9 @@ async function connect(code) {
 }
 
 async function askCode() {
-  var text = prompt("Mac kodu (Brave'deki LED Now Playing eklentisinde yazar). Kapatmak için boş bırak.");
+  // The code in use is filled in, in the groups the extension shows, so that one wrong letter is easy to find.
+  var used = (localStorage.getItem("music-code") || "").replace(/(.{4})(?=.)/g, "$1-");
+  var text = prompt("Mac kodu (Brave'deki LED Now Playing eklentisinde yazar). Kapatmak için boş bırak.", used);
   if (text === null) return;
   var code = LedCrypto.clean(text);
   if (text.trim() && !code) return alert("Bu kod geçerli değil. 20 harf ve rakam olmalı, 0, 1, I ve O bulunmaz.");
@@ -215,7 +217,7 @@ async function askCode() {
   if (problem) return alert("Kod kaydedildi ama bağlanamadı: " + problem);
   var last = Math.max.apply(null, Object.keys(news).map(function (id) { return news[id].value.at; }));
   if (last > 0) alert("Bağlandı. Mac'ten son haber " + Math.max(0, Math.round((Date.now() - last) / 60000)) + " dakika önce geldi.");
-  else alert("Kod kaydedildi ama bu kodla hiç haber yok. Kodu eklentidekiyle karşılaştır.");
+  else alert("Kod kaydedildi ama bu kodla hiç haber yok. Saate 1 saniye basılı tut, çıkan kodu eklentidekiyle karşılaştır.");
 }
 
 // Without a code a tap on the clock asks for it; later, holding the clock for a second does.
