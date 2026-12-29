@@ -6,16 +6,17 @@ An old iPad as an LED-style desk display: clock, weather, prayer times, exchange
 
 **[Open it](https://elmastahsin.github.io/ipad-led/)** in Safari and choose Share → Add to Home Screen. It was made for an iPad mini 3 on iOS 12. The texts are in Turkish and the place is Ankara.
 
+- **Tap the clock** to choose the boxes, change their order and connect a Mac.
 - **Tap** a module for its other view, for example another kind of gold, or to start the focus timer.
 - **Swipe sideways** to show one module alone, and again to go back.
-- **Swipe up or down** for the other page. Pages also turn by themselves.
+- **Swipe up or down** for the next boxes. They also change by themselves. Gold and crypto share a box and take turns.
 
 ## Make it yours
 
 Fork the repo, turn on GitHub Pages for `main`, and change:
 
 - the place: `lat`, `lon` and `city` in `modules/weather/manifest.json`, and `lat` and `lon` for `prayer` and `earthquake`
-- the modules and their order: the `MODULES` list in `index.html`
+- the modules there are: the `MODULES` list in `index.html`
 
 A module is a folder with a `manifest.json` and a `module.js`, in the format of the [DevPixel community modules](https://github.com/iltekin/devpixel-community-modules). It draws on 64×16 pixels with `setPixel`, `drawText`, `textWidth`, `fill` and `clear`, and asks for data with `httpGet`. Read a module before you add it: it runs apart from the page and can't see your code or your songs, but it can contact any address.
 
@@ -23,7 +24,7 @@ A module is a folder with a `manifest.json` and a `module.js`, in the format of 
 
 ## Connect a Mac
 
-**Music.** In Chrome or Brave open `chrome://extensions`, turn on Developer mode, choose Load unpacked and pick the `extension` folder. Its button shows a 20-character code. Tap the clock on the iPad, enter the code, and add the page to the home screen once it says it is connected.
+**Music.** In Chrome or Brave open `chrome://extensions`, turn on Developer mode, choose Load unpacked and pick the `extension` folder. Its button shows a 20-character code. Tap the clock on the iPad, enter the code under "Mac bağlantısı", and add the page to the home screen once it says it is connected.
 
 **Claude Code.** Copy the code in the extension, then run `node scripts/agent-status.mjs setup`. Add this hook to `~/.claude/settings.json` for `UserPromptSubmit`, `PermissionRequest`, `PostToolUse`, `PostToolUseFailure`, `Stop` and `StopFailure`, and for `PreToolUse` with the matcher `AskUserQuestion|ExitPlanMode`:
 
@@ -45,4 +46,4 @@ The earthquake module is not an early warning.
 
 ## Credits
 
-The idea and the module format come from [DevPixel](https://devpixel.app), a real LED display. This project is not affiliated with it. `modules/tr-gold-price` is by [iltekin](https://github.com/iltekin), under the [MIT license](modules/LICENSE). The LED font is derived from [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), under the [SIL Open Font License 1.1](https://openfontlicense.org).
+The idea and the module format come from [DevPixel](https://devpixel.app), a real LED display made by [Sezer İltekin](https://iltekin.com). If you want real LEDs on your desk, get one. This project is not affiliated with it. `modules/tr-gold-price` is by [iltekin](https://github.com/iltekin), under the [MIT license](modules/LICENSE). The LED font is derived from [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), under the [SIL Open Font License 1.1](https://openfontlicense.org).

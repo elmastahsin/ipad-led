@@ -27,62 +27,109 @@
   }
   .error { position: relative; }
   /* At the top, where the iPad's keyboard doesn't cover it. */
-  #ask { position: fixed; top: 24px; left: 50%; width: 460px; max-width: 90%; box-sizing: border-box; padding: 20px; transform: translateX(-50%);
+  #ask { position: fixed; top: 24px; left: 50%; width: 860px; max-width: 94%; max-height: calc(100% - 48px); overflow: auto; -webkit-overflow-scrolling: touch;
+    box-sizing: border-box; padding: 20px; z-index: 1; transform: translateX(-50%);
     border-radius: 12px; background: #1c1c1e; color: #f1f5f9; font: 17px/1.4 -apple-system, sans-serif; }
   #ask[hidden] { display: none; }
+  #ask section { display: inline-block; width: 380px; max-width: 100%; margin-right: 24px; vertical-align: top; }
+  #ask h2 { margin: 0 0 8px; font-size: 20px; }
+  #ask p { margin: 8px 0 12px; color: #94a3b8; font-size: 15px; }
+  #widgets { margin: 0; padding: 0; list-style: none; }
+  #widgets li { display: flex; align-items: center; border-bottom: 1px solid #3a3a3c; }
+  #widgets label { display: flex; flex: 1; align-items: center; min-height: 44px; }
+  #ask #widgets input { display: inline-block; width: 22px; height: 22px; margin: 0 12px 0 0; padding: 0; }
+  #ask #widgets button { min-width: 44px; margin: 0 0 0 6px; padding: 0; }
+  #ask button:disabled { opacity: .3; }
   #ask input { display: block; width: 100%; box-sizing: border-box; margin: 12px 0; padding: 12px; border: 1px solid #64748b; border-radius: 8px;
     background: #000; color: #fff; font: 20px ui-monospace, Menlo, monospace; text-transform: uppercase; }
   #ask button { min-height: 44px; margin-right: 8px; padding: 0 16px; border: 0; border-radius: 8px; background: #3a3a3c; color: #fff; font: inherit; }
   #ask button[type="submit"] { background: #ffb000; color: #000; }
-  #said { min-height: 1.4em; margin: 0 0 12px; }
+  #ask #said { min-height: 1.4em; margin: 0 0 12px; color: #f1f5f9; }
+  #close { display: block; margin-top: 16px; }
 </style>
 </head>
 <body>
 <div id="top"></div>
 <div id="grid"></div>
 <form id="ask" hidden>
+  <section>
+    <h2>Kutular</h2>
+    <ul id="widgets"></ul>
+    <p>Altın ve kripto ikisi de açıksa aynı kutuda dönüşümlü çıkar.</p>
+  </section>
+  <section>
+  <h2>Mac bağlantısı</h2>
   <label for="code">Mac kodu (Brave'deki LED Now Playing eklentisinde yazar)</label>
   <input id="code" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX">
   <p id="said" role="status"></p>
-  <button type="submit">Bağlan</button><button type="button" id="close">Kapat</button><button type="button" id="forget">Kodu sil</button>
+  <button type="submit">Bağlan</button><button type="button" id="forget">Kodu sil</button>
+  </section>
+  <button type="button" id="close">Bitti</button>
 </form>
 <script src="extension/crypto.js"></script>
 <script>
-// The first module fills the top panel; the others share the grid below, four to a page.
+// The clock fills the top panel; the others share the four boxes of the grid, those chosen in the settings.
 // `tap` lists the module's own actions, run in turn on each tap. Swiping sideways shows one module
-// alone, swiping again goes back. Swiping up or down turns the page.
-// Modules with a `slot` aren't on a page: while they have news they take that place of every page.
+// alone, swiping again goes back. Swiping up or down turns to the next boxes. Tapping the clock opens the settings.
+// Guests come only while they have news: "first" or "last" in the grid.
 var MODULES = [
   { id: "clock", rows: 27, tap: [] },
-  { id: "tr-gold-price", rows: 16, tap: ["ceyrek", "tam", "ons", "gram"] },
-  { id: "weather", rows: 16, tap: ["toggle"] },
-  { id: "prayer", rows: 16, tap: [] },
-  { id: "currency", rows: 16, tap: [] },
-  { id: "earthquake", rows: 16, tap: [] },
-  { id: "crypto", rows: 16, tap: [] },
-  { id: "focus", rows: 16, tap: ["toggle"] },
-  { id: "year", rows: 16, tap: [] },
-  { id: "agent", rows: 16, tap: [], slot: 1 },
-  { id: "music", rows: 16, tap: [], slot: 4 }
+  { id: "tr-gold-price", name: "Altın", tap: ["ceyrek", "tam", "ons", "gram"] },
+  { id: "weather", name: "Hava", tap: ["toggle"] },
+  { id: "prayer", name: "Namaz vakti", tap: [] },
+  { id: "currency", name: "Döviz", tap: [] },
+  { id: "earthquake", name: "Deprem", tap: [] },
+  { id: "crypto", name: "Kripto", tap: [] },
+  { id: "focus", name: "Odak sayacı", tap: ["toggle"] },
+  { id: "year", name: "Yıl", tap: [] },
+  { id: "agent", name: "Claude Code (haber gelince)", tap: [], guest: "first" },
+  { id: "music", name: "Müzik (çalınca)", tap: [], guest: "last" }
 ];
-var GAP = 16, PER_PAGE = 4, PAGE_MS = 20000, AFTER_TOUCH_MS = 60000;
-var GUESTS = MODULES.filter(function (module) { return module.slot; });
-var PAGES = Math.ceil((MODULES.length - 1 - GUESTS.length) / PER_PAGE);
-var page = 0, timer = null;
+var PAIR = ["tr-gold-price", "crypto"]; // take turns in one box
+var GAP = 16, PLACES = 4, PAGE_MS = 20000, TURN_MS = 10000, AFTER_TOUCH_MS = 60000;
+var GUESTS = MODULES.filter(function (module) { return module.guest; });
+var first = 0, turn = 0, timer = null, restUntil = 0;
 var alone = null; // the panel shown by itself
 var grid = document.getElementById("grid");
 
-function visible(module, index) {
-  if (alone) return alone === module.panel;
-  if (!index) return true;
-  if (module.slot) return Boolean(module.active);
-  var slot = (index - 1) % PER_PAGE + 1;
-  return Math.floor((index - 1) / PER_PAGE) === page && !GUESTS.some(function (guest) { return guest.active && guest.slot === slot; });
+// The settings: the order of the modules and those switched off. Modules added later come last and are on.
+var settings = { order: [], off: [] };
+try {
+  var stored = JSON.parse(localStorage.getItem("widgets"));
+  if (stored && Array.isArray(stored.order) && Array.isArray(stored.off)) settings = stored;
+} catch (e) { /* unreadable: start with the defaults */ }
+
+function isOn(module) { return settings.off.indexOf(module.id) < 0; }
+function residents() {
+  function place(module) { var at = settings.order.indexOf(module.id); return at < 0 ? 100 + MODULES.indexOf(module) : at; }
+  return MODULES.slice(1).filter(function (module) { return !module.guest; }).sort(function (a, b) { return place(a) - place(b); });
+}
+
+// The boxes to go through, each a list of the modules that take turns in it.
+function boxes() {
+  var list = [];
+  residents().filter(isOn).forEach(function (module) {
+    var shared = PAIR.indexOf(module.id) >= 0 && list.filter(function (box) { return PAIR.indexOf(box[0].id) >= 0; })[0];
+    if (shared) shared.push(module);
+    else list.push([module]);
+  });
+  return list;
+}
+function guests(where) { return GUESTS.filter(function (guest) { return guest.active && isOn(guest) && (!where || guest.guest === where); }); }
+
+// What the grid shows now, in order. Guests hide nothing: the others move on to the next page.
+function shown() {
+  var list = boxes(), room = Math.min(PLACES - guests().length, list.length), now = [];
+  for (var i = 0; i < room; i++) {
+    var box = list[(first + i) % list.length];
+    now.push(box[turn % box.length]);
+  }
+  return guests("first").concat(now, guests("last"));
 }
 
 function layout() {
   var w = innerWidth, h = innerHeight, columns = w > h ? 2 : 1;
-  var rows = PER_PAGE / columns;
+  var rows = PLACES / columns, now = shown();
   // Each module pixel is 3x3 LEDs, see worker.js; a cell is one LED. Half CSS pixels are whole pixels on a Retina screen.
   function snap(cell) { return Math.floor(cell * 2) / 2; }
   // Below the grid's share, the clock is up to twice as large per LED.
@@ -91,9 +138,10 @@ function layout() {
   grid.style.width = small * 192 * columns + GAP * (columns - 1) + "px";
   grid.style.height = small * 48 * rows + GAP * (rows - 1) + "px";
   MODULES.forEach(function (module, index) {
-    var panel = module.panel;
-    panel.style.display = visible(module, index) ? "" : "none";
-    panel.style.setProperty("--cell", (alone ? snap(Math.min(w / 192, h / (module.rows * 3))) : module === MODULES[0] ? big : small) + "px");
+    var panel = module.panel, visible = alone ? alone === panel : !index || now.indexOf(module) >= 0;
+    panel.style.display = visible ? "" : "none";
+    panel.style.order = now.indexOf(module);
+    panel.style.setProperty("--cell", (alone ? snap(Math.min(w / 192, h / (module.rows * 3))) : index ? small : big) + "px");
   });
   if (alone) {
     grid.style.width = "auto";
@@ -102,42 +150,65 @@ function layout() {
 }
 
 function turnPage() {
-  page = (page + 1) % PAGES;
+  var count = boxes().length, room = PLACES - guests().length;
+  first = count > room ? (first + room) % count : 0;
   layout();
 }
 // Pages turn by themselves, but wait longer after a touch.
 function schedule(ms) {
   clearTimeout(timer);
+  if (ms === AFTER_TOUCH_MS) restUntil = Date.now() + ms;
   timer = setTimeout(function () {
     if (!alone) turnPage();
     schedule(PAGE_MS);
   }, ms);
 }
+setInterval(function () {
+  if (alone || Date.now() < restUntil) return;
+  turn++;
+  layout();
+}, TURN_MS);
+
+// A module that is switched off has no worker, so it asks for no data.
+function sync() {
+  MODULES.forEach(function (module) {
+    if (isOn(module) && !module.worker) module.start();
+    if (!isOn(module) && module.worker) {
+      module.worker.terminate();
+      module.worker = null;
+      if (alone === module.panel) alone = null;
+    }
+  });
+  layout();
+}
 
 MODULES.forEach(function (module, index) {
+  module.rows = module.rows || 16;
   var panel = module.panel = document.createElement("button");
   panel.className = "panel";
   panel.style.setProperty("--rows", module.rows);
-  if (module.slot === 1) panel.style.order = -1;
-  panel.setAttribute("aria-label", module.id);
+  panel.setAttribute("aria-label", index ? module.name : "Saat, ayarları açar");
   panel.innerHTML = '<canvas width="192" height="' + module.rows * 3 + '"></canvas><span class="mask"></span><span class="error"></span>';
   (index ? grid : document.getElementById("top")).appendChild(panel);
 
   var ctx = panel.querySelector("canvas").getContext("2d");
   var image = ctx.createImageData(192, module.rows * 3);
-  var worker = module.worker = new Worker("worker.js?" + module.id + "&" + module.rows);
-  worker.onmessage = function (e) {
-    image.data.set(e.data);
-    ctx.putImageData(image, 0, 0);
-  };
-  worker.onerror = function (e) {
-    panel.querySelector(".error").textContent = module.id + ": " + (e.message || "yüklenemedi");
+  module.start = function () {
+    var worker = module.worker = new Worker("worker.js?" + module.id + "&" + module.rows);
+    worker.onmessage = function (e) {
+      image.data.set(e.data);
+      ctx.putImageData(image, 0, 0);
+    };
+    worker.onerror = function (e) {
+      panel.querySelector(".error").textContent = module.id + ": " + (e.message || "yüklenemedi");
+    };
+    if (module.guest && news[module.id]) worker.postMessage(news[module.id].value);
   };
 
   var taps = 0, startX = 0, startY = 0;
   panel.onclick = function () {
     schedule(AFTER_TOUCH_MS);
-    if (module.tap.length) worker.postMessage(module.tap[taps++ % module.tap.length]);
+    if (module.tap.length) module.worker.postMessage(module.tap[taps++ % module.tap.length]);
   };
   panel.addEventListener("touchstart", function (e) {
     startX = e.changedTouches[0].clientX;
@@ -155,13 +226,13 @@ MODULES.forEach(function (module, index) {
 });
 
 // Keeps iOS from dragging the whole page.
-document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
+document.addEventListener("touchmove", function (e) { if (!ask.contains(e.target)) e.preventDefault(); }, { passive: false });
 addEventListener("resize", layout);
-layout();
 schedule(PAGE_MS);
 
 // The browser extension and the Claude Code hook on the Mac publish encrypted news on ntfy.sh, this page reads it.
 var channel = null, news = {}, problem = null;
+sync();
 var AGENT_MS = { waiting: 12 * 3600000, working: 2 * 3600000, done: 5 * 60000 };
 
 // Until when news is worth showing. It ends by itself when no further message comes, for example because the Mac sleeps.
@@ -199,7 +270,8 @@ async function poll() {
           // Someone who knows a topic can't write news, but could send old news again or to the other topic.
           if ((id === "agent") !== ("state" in value) || news[id] && value.at <= news[id].value.at) continue;
           news[id] = { id: message.id, value: value };
-          GUESTS.filter(function (guest) { return guest.id === id; })[0].worker.postMessage(value);
+          var guest = GUESTS.filter(function (one) { return one.id === id; })[0];
+          if (guest.worker) guest.worker.postMessage(value);
         } catch (e) {
           console.log("news: unreadable message"); // must not stop the other topic
         }
@@ -228,12 +300,51 @@ function hideCode() {
 
 var ask = document.getElementById("ask"), field = document.getElementById("code"), said = document.getElementById("said");
 
-function askCode() {
+function openSettings() {
   // The code in use is filled in, in the groups the extension shows, so that one wrong letter is easy to find.
   field.value = (localStorage.getItem("music-code") || "").replace(/(.{4})(?=.)/g, "$1-");
   said.textContent = "";
+  listWidgets();
   ask.hidden = false;
-  field.focus();
+}
+
+function listWidgets() {
+  var list = document.getElementById("widgets"), inOrder = residents();
+  list.textContent = "";
+  inOrder.concat(GUESTS).forEach(function (module, at) {
+    var row = document.createElement("li"), label = document.createElement("label"), box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = isOn(module);
+    box.onchange = function () {
+      settings.off = settings.off.filter(function (id) { return id !== module.id; });
+      if (!box.checked) settings.off.push(module.id);
+      save();
+    };
+    label.appendChild(box);
+    label.appendChild(document.createTextNode(module.name));
+    row.appendChild(label);
+    if (!module.guest) [["↑", -1, "yukarı taşı"], ["↓", 1, "aşağı taşı"]].forEach(function (way) {
+      var button = document.createElement("button"), other = at + way[1];
+      button.type = "button";
+      button.textContent = way[0];
+      button.setAttribute("aria-label", module.name + ", " + way[2]);
+      button.disabled = other < 0 || other >= inOrder.length;
+      button.onclick = function () {
+        inOrder.splice(other, 0, inOrder.splice(at, 1)[0]);
+        settings.order = inOrder.map(function (one) { return one.id; });
+        save();
+        listWidgets();
+      };
+      row.appendChild(button);
+    });
+    list.appendChild(row);
+  });
+}
+
+function save() {
+  localStorage.setItem("widgets", JSON.stringify(settings));
+  first = 0;
+  sync();
 }
 
 ask.onsubmit = async function (e) {
@@ -267,20 +378,7 @@ document.getElementById("forget").onclick = function () {
   said.textContent = "Kod silindi, Mac bağlantısı kapalı.";
 };
 
-// Without a code a tap on the clock asks for it; later, holding the clock for a second does.
-var clock = MODULES[0].panel, hold = null, holdX = 0, holdY = 0;
-clock.addEventListener("click", function () { if (!channel) askCode(); });
-clock.addEventListener("touchstart", function (e) {
-  holdX = e.changedTouches[0].clientX;
-  holdY = e.changedTouches[0].clientY;
-  clearTimeout(hold);
-  hold = setTimeout(function () { if (channel) askCode(); }, 1000);
-});
-clock.addEventListener("touchmove", function (e) {
-  // A resting finger always moves a little.
-  if (Math.abs(e.changedTouches[0].clientX - holdX) + Math.abs(e.changedTouches[0].clientY - holdY) > 30) clearTimeout(hold);
-});
-["touchend", "touchcancel"].forEach(function (name) { clock.addEventListener(name, function () { clearTimeout(hold); }); });
+MODULES[0].panel.addEventListener("click", openSettings);
 
 // A code in the address is taken once; after that the one entered here counts.
 var given = LedCrypto.clean(location.hash.slice(1));
