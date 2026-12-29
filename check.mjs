@@ -107,6 +107,9 @@ for (const id of readdirSync(new URL("modules/", import.meta.url)).filter((f) =>
     assert.equal(box.act({ music: true, ask: "question" }, "waiting", 0).name, "question");
     assert.equal(box.act({ music: true }, "working", 0).name, "dance");
     assert.ok(box.headlines({}, { built: 7, off: [] }, {}, midnight).some(([text]) => text === "BUGÜN 7 İŞ"));
+    const lines = box.headlines({ rates: { USD: { satis: "51.6809" }, EUR: { satis: "155.2" } }, crypto: { bitcoin: { usd: 148283.4 }, ethereum: { usd: 1 }, solana: { usd: 1 } } }, { off: [] }, {}, midnight).map(([text]) => text);
+    assert.deepEqual([...lines], ["$51,68 €155,20", "BTC $148,283"]);
+    for (const line of lines) assert.equal(box.fit(line), line);
     for (const action of ["poke", "launch"]) {
       const before = on.frame();
       box.onmessage({ data: action });

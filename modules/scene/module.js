@@ -34,7 +34,7 @@ var SOURCES = [
   { key: "gold", module: "tr-gold-price", every: 600000, url: function () { return "https://api.genelpara.com/json/?list=altin"; }, read: function (a) { return a.data.GA; } },
   { key: "rates", module: "currency", every: 600000, url: function () { return "https://api.genelpara.com/json/?list=doviz&sembol=USD,EUR"; }, read: function (a) { return a.data; } },
   { key: "crypto", module: "crypto", every: 600000, url: function () {
-    return "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana,ripple,pax-gold&vs_currencies=usd,eur,try&include_24hr_change=true";
+    return "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,pax-gold&vs_currencies=usd,eur,try&include_24hr_change=true";
   }, read: function (a) { return a; } },
   { key: "quake", module: "earthquake", every: 300000, url: function (c) {
     return "https://www.seismicportal.eu/fdsnws/event/1/query?format=json&limit=1&orderby=time&minmag=3&maxradius=5&lat=" + encodeURIComponent(c.lat) + "&lon=" + encodeURIComponent(c.lon);
@@ -846,11 +846,12 @@ function headlines(d, n, config, now) {
   if (typeof n.built === "number" && n.built > 0) list.push(["BUGÜN " + n.built + " İŞ", "#71EDD4"]);
   if (d.weather) list.push([(Math.round(d.weather.now) + 0) + "° " + condition(d.weather.code), "#93C5FD"]);
   if (d.gold && on("tr-gold-price")) list.push(["GRAM " + (d.gold.about ? "~" : "") + money(d.gold.satis, 0) + " TL", d.gold.yon === "moneyNat" ? "#FACC15" : way(d.gold.yon === "moneyUp")]);
-  if (d.rates && on("currency")) ["USD", "EUR"].forEach(function (code) { if (d.rates[code]) list.push([code + " " + money(d.rates[code].satis, 2), d.rates.about ? "#E2E8F0" : way(d.rates[code].yon !== "moneyDown")]); });
-  if (d.crypto && on("crypto")) [["BTC", "bitcoin"], ["ETH", "ethereum"], ["SOL", "solana"]].forEach(function (one) {
-    var coin = d.crypto[one[1]];
-    if (coin) list.push([one[0] + " $" + String(Math.round(coin.usd)).replace(/\B(?=(\d{3})+(?!\d))/g, ","), way(coin.usd_24h_change >= 0)]);
-  });
+  if (d.rates && on("currency")) {
+    var rates = [["$", "USD"], ["€", "EUR"]].filter(function (one) { return d.rates[one[1]]; });
+    if (rates.length) list.push([rates.map(function (one) { return one[0] + money(d.rates[one[1]].satis, 2); }).join(" "), "#E2E8F0"]);
+  }
+  var coin = d.crypto && on("crypto") && d.crypto.bitcoin;
+  if (coin) list.push(["BTC $" + String(Math.round(coin.usd)).replace(/\B(?=(\d{3})+(?!\d))/g, ","), way(coin.usd_24h_change >= 0)]);
   if (d.quake && on("earthquake") && d.quake.mag >= 4 && now - d.quake.at < 86400000) list.push(["DEPREM " + d.quake.mag.toFixed(1), "#FB923C"]);
   return list;
 }
@@ -863,8 +864,8 @@ function fit(text) {
   return (space > text.length / 2 ? text.slice(0, space) : text) + "..";
 }
 
-// One thing at a time, still; every ten seconds the next one lights up from the middle. A waiting Claude Code or a meeting soon gets every other turn.
-var STAY = 10000, FADE = 500, OPEN = 900;
+// One thing at a time, still; every six seconds the next one lights up from the middle. A waiting Claude Code or a meeting soon gets every other turn.
+var STAY = 6000, FADE = 250, OPEN = 400;
 function strip(s, d, n, config, now, ms) {
   for (var y = STRIP; y < H; y++) for (var x = 0; x < W; x++) dot(x, y, y === STRIP ? 0x3a4152 : 0x0d0f14);
   var list = headlines(d, n, config, now), turn = Math.floor(ms / STAY), item;

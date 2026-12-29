@@ -23,7 +23,7 @@ Turns an old iPad into an LED-style desk display. It was made for an iPad mini 3
 | Box | Shows |
 | --- | --- |
 | Weather | now, the day's high and low |
-| Gold and crypto | gold in lira or dollars; BTC, ETH, SOL and XRP. They share a box and take turns |
+| Gold and crypto | gold in lira or dollars; BTC and ETH. They share a box and take turns |
 | Currency | dollar and euro in lira |
 | Focus timer | 25 minutes of work, 5 of rest |
 | Year | the days that are left |

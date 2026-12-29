@@ -5,7 +5,7 @@ var lastConfigType = null;
 
 var API_URL = "https://api.genelpara.com/json/?list=altin";
 // Added for iPad LED: when genelpara.com refuses, the ounce price of a gold-backed coin stands in, marked with "~".
-var SPARE_URL = "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana,ripple,pax-gold&vs_currencies=usd,eur,try&include_24hr_change=true";
+var SPARE_URL = "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,pax-gold&vs_currencies=usd,eur,try&include_24hr_change=true";
 function spare() {
   var body = httpGet(SPARE_URL);
   if (!body) return;

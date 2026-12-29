@@ -30,6 +30,7 @@ var LED_FONT = {
     "|" : "1 0 0 0 0 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 0 0 0 0",
     "~" : "3 0 0 0 0 0 0 0 0 0 0 0 68 dv e3 bj b2 0 0 0 0 0 0 0 0 0 0 0",
     "$" : "3 0 0 0 g g g 3g 72 d3 d3 cw ds 6w 3i 1r n j b7 d3 72 3g g g g 0 0 0",
+    "€" : "3 0 0 0 0 0 0 1o 3i 6f 5f 5c e0 e0 5c e0 e0 5c 5f 6f 3i 1o 0 0 0 0 0 0",
     "0" : "3 0 0 0 0 0 0 3g 72 cn cn cn cn cn cn cn cn cn cn cn 72 3g 0 0 0 0 0 0",
     "1" : "3 0 0 0 0 0 0 3c 6w e0 d4 7s o o o o o o o 1k e7 e7 0 0 0 0 0 0",
     "2" : "3 0 0 0 0 0 0 3g 72 cv cn av 7 6 e s 1k 34 68 dc e7 e7 0 0 0 0 0 0",

@@ -97,7 +97,7 @@ var MODULES = [
   { id: "music", name: "Müzik (çalınca)", tap: [], guest: "last" }
 ];
 var PAIR = ["tr-gold-price", "crypto"]; // take turns in one box
-var GAP = 16, PLACES = 4, STEPS = 18, PAGE_MS = 20000, TURN_MS = 10000, AFTER_TOUCH_MS = 60000;
+var GAP = 16, PLACES = 4, STEPS = 8, PAGE_MS = 20000, TURN_MS = 10000, AFTER_TOUCH_MS = 60000;
 var GUESTS = MODULES.filter(function (module) { return module.guest; });
 var first = 0, turn = 0, timer = null, restUntil = 0;
 var alone = null; // the panel shown by itself
@@ -296,10 +296,10 @@ MODULES.forEach(function (module, index) {
     if (steps) return;
     old = from;
     for (var n = 0; n < 64 * module.rows; n++) order[n] = WAYS[way % WAYS.length](n % 64, Math.floor(n / 64), module.rows);
-    steps = STEPS + slot * 3; // one box after the other
+    steps = STEPS + slot; // one box after the other
     (function next() {
       show();
-      if (steps && --steps) setTimeout(next, 50);
+      if (steps && --steps) setTimeout(next, 40);
       else show();
     })();
   };
