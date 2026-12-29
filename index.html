@@ -26,11 +26,26 @@
     background: radial-gradient(circle closest-side, transparent 88%, #000 98%) 0 0 / var(--cell) var(--cell);
   }
   .error { position: relative; }
+  /* At the top, where the iPad's keyboard doesn't cover it. */
+  #ask { position: fixed; top: 24px; left: 50%; width: 460px; max-width: 90%; box-sizing: border-box; padding: 20px; transform: translateX(-50%);
+    border-radius: 12px; background: #1c1c1e; color: #f1f5f9; font: 17px/1.4 -apple-system, sans-serif; }
+  #ask[hidden] { display: none; }
+  #ask input { display: block; width: 100%; box-sizing: border-box; margin: 12px 0; padding: 12px; border: 1px solid #64748b; border-radius: 8px;
+    background: #000; color: #fff; font: 20px ui-monospace, Menlo, monospace; text-transform: uppercase; }
+  #ask button { min-height: 44px; margin-right: 8px; padding: 0 16px; border: 0; border-radius: 8px; background: #3a3a3c; color: #fff; font: inherit; }
+  #ask button[type="submit"] { background: #ffb000; color: #000; }
+  #said { min-height: 1.4em; margin: 0 0 12px; }
 </style>
 </head>
 <body>
 <div id="top"></div>
 <div id="grid"></div>
+<form id="ask" hidden>
+  <label for="code">Mac kodu (Brave'deki LED Now Playing eklentisinde yazar)</label>
+  <input id="code" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX">
+  <p id="said" role="status"></p>
+  <button type="submit">Bağlan</button><button type="button" id="close">Kapat</button><button type="button" id="forget">Kodu sil</button>
+</form>
 <script src="extension/crypto.js"></script>
 <script>
 // The first module fills the top panel; the others share the grid below, four to a page.
@@ -199,26 +214,45 @@ async function connect(code) {
   await poll();
 }
 
-async function askCode() {
+var ask = document.getElementById("ask"), field = document.getElementById("code"), said = document.getElementById("said");
+
+function askCode() {
   // The code in use is filled in, in the groups the extension shows, so that one wrong letter is easy to find.
-  var used = (localStorage.getItem("music-code") || "").replace(/(.{4})(?=.)/g, "$1-");
-  var text = prompt("Mac kodu (Brave'deki LED Now Playing eklentisinde yazar). Kapatmak için boş bırak.", used);
-  if (text === null) return;
-  var code = LedCrypto.clean(text);
-  if (text.trim() && !code) return alert("Bu kod geçerli değil. 20 harf ve rakam olmalı, 0, 1, I ve O bulunmaz.");
-  if (code) localStorage.setItem("music-code", code);
-  else localStorage.removeItem("music-code");
+  field.value = (localStorage.getItem("music-code") || "").replace(/(.{4})(?=.)/g, "$1-");
+  said.textContent = "";
+  ask.hidden = false;
+  field.focus();
+}
+
+ask.onsubmit = async function (e) {
+  e.preventDefault();
+  var code = LedCrypto.clean(field.value);
+  if (!code) return said.textContent = "Bu kod geçerli değil. 20 harf ve rakam olmalı, 0, 1, I ve O bulunmaz.";
+  field.blur();
+  said.textContent = "Bağlanıyor…";
+  localStorage.setItem("music-code", code);
   try {
     await connect(code);
   } catch (e) {
     problem = e.message || e.name;
   }
-  if (!code) return alert("Mac bağlantısı kapatıldı.");
-  if (problem) return alert("Kod kaydedildi ama bağlanamadı: " + problem);
+  if (problem) return said.textContent = "Kod kaydedildi ama bağlanamadı: " + problem;
   var last = Math.max.apply(null, Object.keys(news).map(function (id) { return news[id].value.at; }));
-  if (last > 0) alert("Bağlandı. Mac'ten son haber " + Math.max(0, Math.round((Date.now() - last) / 60000)) + " dakika önce geldi.");
-  else alert("Kod kaydedildi ama bu kodla hiç haber yok. Saate 1 saniye basılı tut, çıkan kodu eklentidekiyle karşılaştır.");
-}
+  if (!(last > 0)) return said.textContent = "Bu kodla hiç haber yok. Kodu eklentidekiyle karşılaştır.";
+  // The home screen app has a storage of its own, so a new icon takes the code along in its address.
+  // The part after # is never sent to the server.
+  if (!navigator.standalone) history.replaceState(null, "", "#" + code);
+  said.textContent = "Bağlandı. Mac'ten son haber " + Math.max(0, Math.round((Date.now() - last) / 60000)) + " dakika önce geldi."
+    + (navigator.standalone ? "" : " Şimdi eski LED simgesini sil, Paylaş > Ana Ekrana Ekle ile yeniden ekle.");
+};
+document.getElementById("close").onclick = function () { ask.hidden = true; };
+document.getElementById("forget").onclick = function () {
+  localStorage.removeItem("music-code");
+  history.replaceState(null, "", location.pathname + location.search);
+  connect(null);
+  field.value = "";
+  said.textContent = "Kod silindi, Mac bağlantısı kapalı.";
+};
 
 // Without a code a tap on the clock asks for it; later, holding the clock for a second does.
 var clock = MODULES[0].panel, hold = null, holdX = 0, holdY = 0;
@@ -234,6 +268,13 @@ clock.addEventListener("touchmove", function (e) {
   if (Math.abs(e.changedTouches[0].clientX - holdX) + Math.abs(e.changedTouches[0].clientY - holdY) > 30) clearTimeout(hold);
 });
 ["touchend", "touchcancel"].forEach(function (name) { clock.addEventListener(name, function () { clearTimeout(hold); }); });
+
+// A code in the address is taken once; after that the one entered here counts.
+var given = LedCrypto.clean(location.hash.slice(1));
+if (given && given !== localStorage.getItem("given-code")) {
+  localStorage.setItem("given-code", given);
+  localStorage.setItem("music-code", given);
+}
 connect(localStorage.getItem("music-code"));
 </script>
 </body>
