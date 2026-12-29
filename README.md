@@ -8,6 +8,8 @@ An old iPad as an LED-style desk display: clock, weather, exchange rates, gold, 
 
 ![The live scene: a robot at a desk on a roof terrace in Ankara](docs/scene.webp)
 
+Tap either robot to send a pigeon across the terrace, or tap the cat under the white robot for a flight. The white courier reacts to the same events as the orange robot. It does not track a second agent. At night, music turns the windows into animated color bars.
+
 There are two views, the boxes above and a live scene. In the scene the sun, the moon and the weather follow the real ones, and the robot types while Claude Code works, asks when it has a question, holds up a sign when it needs approval, dances to your music in five ways, and in between waters the plant, pets the cat or looks at the stars.
 
 The city is your day. It starts low every morning, and each job Claude Code finishes adds a floor, set down by a crane, with fireworks for every tenth. The balloon flies as high as gold stands that day. At night every song has northern lights in its own colours.

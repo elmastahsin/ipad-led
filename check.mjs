@@ -94,6 +94,14 @@ for (const id of readdirSync(new URL("modules/", import.meta.url)).filter((f) =>
       box.draw({ weather: { now: -3, code, rise: midnight + 8 * hour, set: midnight + 18 * hour } }, { agent: state && { state }, music: code % 2 ? { title: "A" } : null, off: [] }, { city: "X" }, midnight + h * hour);
     for (const minutes of [31, 30, 12, 4, 0, -4]) for (const agent of [null, { state: "waiting", ask: "plan" }]) for (const h of [12, 21]) for (let t = 0; t < 40000; t += 9900)
       box.draw({}, { agent, music: null, off: [], meeting: midnight + h * hour + minutes * 60000 }, { city: "X" }, midnight + h * hour + t);
+    assert.equal(box.act({ music: true, ask: "question" }, "waiting", 0).name, "question");
+    assert.equal(box.act({ music: true }, "working", 0).name, "dance");
+    assert.ok(box.headlines({}, { built: 7, off: [] }, {}, midnight).some(([text]) => text === "BUGÜN 7 İŞ"));
+    for (const action of ["poke", "launch"]) {
+      const before = on.frame();
+      box.onmessage({ data: action });
+      assert.notEqual(on.frame(), before, action);
+    }
     // Every act at every moment of it
     for (const h of [12, 21]) for (let t = 0; t < 100000; t += 3300) for (const agent of [{ state: "working" }, { state: "done", at: 0 }, null, { state: "waiting", ask: "question" }, { state: "waiting", ask: "plan" }])
       for (const music of [null, { title: "A" }]) if (!music || t < 20000) box.draw({}, { agent, music, off: [], built: 5 }, { city: "X" }, midnight + h * hour + t);

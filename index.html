@@ -157,7 +157,7 @@ function showScene() {
   SCENE.size = size;
   var panel = SCENE.panel = document.createElement("button");
   panel.className = "panel scene";
-  panel.setAttribute("aria-label", "Canlı manzara. Üstüne dokununca ayarlar açılır.");
+  panel.setAttribute("aria-label", "Canlı manzara. Ayarlar için saate, mektup için robotlara, uçuş için kediye dokun.");
   panel.style.width = columns * 3 * cell + "px";
   panel.style.height = rows * 3 * cell + "px";
   panel.style.setProperty("--cell", cell + "px");
@@ -171,9 +171,11 @@ function showScene() {
   };
   worker.onerror = function (e) { panel.querySelector(".error").textContent = "scene: " + (e.message || "yüklenemedi"); };
   panel.onclick = function (e) {
-    // The robot jumps, the rest opens the settings.
-    var x = e.clientX / innerWidth, y = e.clientY / innerHeight;
-    if (y > 0.5 && x > 0.35 && x < 0.65) worker.postMessage("poke");
+    var rect = panel.getBoundingClientRect();
+    var x = (e.clientX - rect.left) / cell - Math.floor(columns * 1.5);
+    var y = (e.clientY - rect.top) / cell - (rows * 3 - 32);
+    if (Math.abs(x - 47) < 13 && y > -12 && y < 8) worker.postMessage("launch");
+    else if (x > -30 && x < 63 && y >= -48 && y < 8) worker.postMessage("poke");
     else openSettings();
   };
   tellScene();

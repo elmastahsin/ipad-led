@@ -12,13 +12,17 @@ var data = { weather: null, gold: null, rates: null, crypto: null, quake: null }
 var news = { meeting: null, agent: null, music: null, off: [], built: null };
 var tries = {}, poked = 0;
 
+var launched = 0;
 var grownAt = 0; // when the latest floor came
 
 function receive(message) {
   if (news.built !== null && message.built > news.built) grownAt = Date.now();
   news = message;
 }
-function handleAction(id) { if (id === "poke") poked = Date.now(); }
+function handleAction(id) {
+  if (id === "poke") poked = Date.now();
+  if (id === "launch") launched = Date.now();
+}
 
 var SOURCES = [
   { key: "weather", every: 600000, url: function (c) {
@@ -106,8 +110,8 @@ function kind(code) {
 // The sky changes slowly, so its picture is kept for ten seconds.
 var kept = { key: "", picture: null };
 function sky(s) {
-  var top = mix(mix(0x060a1c, 0x2f7fd0, s.day), 0x5a3f86, s.glow * 0.55);
-  var low = mix(mix(0x16204a, 0xa9d8f5, s.day), 0xff8a4a, s.glow * 0.9);
+  var top = mix(mix(0x060a1c, 0x2f7fd0, s.day), 0x382050, s.glow * 0.85);
+  var low = mix(mix(0x503478, 0x9de1ef, s.day), 0xff9658, s.glow * 0.9);
   var grey = mix(0x10141f, 0x8796a6, s.day);
   top = mix(top, mix(grey, 0x000000, 0.25), s.cover);
   low = mix(low, grey, s.cover * 0.8);
@@ -229,6 +233,12 @@ function tower(x, s) {
   [[-4, 6, 9], [-7, 7, 15], [-8, 8, 17], [-8, 9, 17], [-8, 10, 17], [-6, 11, 13], [-4, 12, 9], [-3, 13, 7]].forEach(function (row) { box(x + row[0], y + row[1], row[2], 1, row[1] > 10 ? shade : wall); });
   for (var i = -7; i <= 7; i += 2) dot(x + i, y + 9, s.day < 0.5 ? 0xffd27a : 0x4e6a86);
   box(x, y - 2, 1, 8, shade);
+  if (s.day < 0.5) {
+    var band = s.music ? hue(s.ms / 16) : 0xff5374;
+    box(x - 7, y + 11, 15, 1, band);
+    box(x - 5, y + 6, 11, 1, band);
+    for (var j = 0; j < 12; j++) veil(x, y + 15 + j, band, 0.7 - j / 18);
+  }
   if (s.day < 0.5 && Math.floor(s.ms / 1000) % 2) dot(x, y - 3, 0xff3b30);
 }
 
@@ -281,6 +291,13 @@ function houses(s, hour, built) {
     else if (chance(n + 5) > 0.5) { box(x + 4, y - 5, 4, 4, mix(wall, 0x000000, 0.2)); box(x + w - 6, y - 7, 1, 6, 0x59606e); }
     for (var wy = y + 3, r = 0; wy < FLOOR - 4; wy += 6, r++) for (var wx = x + 2, c = 0; wx < x + w - 4; wx += 5, c++) {
       var id = n * 97 + r * 13 + c, lit = chance(id + Math.floor((s.ms / 60000 + id) / 9)) < awake;
+      if (s.music && s.day < 0.5) {
+        var level = 0.5 + 0.35 * Math.sin(n * 2 + s.ms / 490) + 0.15 * Math.sin(c + s.ms / 180);
+        if ((FLOOR - wy - 3) / (FLOOR - y) < level) {
+          box(wx, wy, 3, 3, hue(n * 19 + r * 12 + s.ms / 45));
+          continue;
+        }
+      }
       box(wx, wy, 3, 3, lit ? (chance(id) > 0.25 ? 0xffc766 : 0x9fd0ff) : mix(wall, 0x0a1020, 0.55));
     }
   });
@@ -379,6 +396,111 @@ function falling(s) {
 // ---- Terrace ----
 var CAT = ["..k......", ".kkk....k", ".kkkkkk.k", "kkkkkkkkk", ".kkkkkkk."];
 
+// The second desk belongs to a little courier. It reacts to the same news,
+// never claiming that another agent is connected.
+function courier(s, doing, age) {
+  var ms = s.ms, beat = Math.floor(ms / 250) % 4, dance = doing.name === "dance";
+  var asleep = doing.name === "sleep" && age > 5000, cheer = doing.name === "cheer";
+  var signal = age < 5000 || cheer, looking = signal || s.ask;
+  var x = MID + 47, y = DESK - 24 + Math.round(Math.sin(ms / 550) * 1.5);
+  if (dance) { x += [-3, 0, 3, 0][beat]; y -= [0, 3, 5, 3][beat]; }
+  if (asleep) y = DESK - 18;
+  if (doing.name === "cat" || doing.name === "stars") { x += 11; y -= 10; }
+  var dark = 0x121e39, shell = 0xe4efff, shade = 0x8caccf, teal = 0x4cf7d6;
+  var led = s.ask ? 0xffc252 : dance ? hue(ms / 9) : teal;
+  // Magnetic feet, porcelain shell, a dark wraparound visor.
+  box(x - 6, y + 13, 13, 9, shade);
+  box(x - 5, y + 14, 11, 6, shell);
+  box(x - 2, y + 16, 5, 2, led);
+  for (var side = -1; side <= 1; side += 2) {
+    var lift = signal || dance && (beat < 2) === (side === 1);
+    box(x + side * 8 - 1, y + (lift ? 9 : 15), 3, 6, shade);
+    box(x + side * 10 - 2, y + (lift ? 7 : 19), 5, 4, shell);
+    box(x + side * 4 - 2, y + 22, 5, 2, teal);
+  }
+  box(x - 8, y, 17, 15, shade);
+  box(x - 10, y + 2, 21, 11, shell);
+  box(x - 7, y, 15, 3, 0xffffff);
+  box(x - 8, y + 4, 17, 8, dark);
+  box(x - 7, y + 3, 15, 10, dark);
+  for (side = -1; side <= 1; side += 2) {
+    box(x + side * 11 - 1, y + 5, 3, 6, shade);
+    box(x + side * 12, y + 6, 1, 4, led);
+    var ex = x + side * 4 - 1 - (looking ? 1 : 0);
+    if (asleep || ms % 5000 < 150) box(ex, y + 9, 3, 1, teal);
+    else if (dance || signal) sprite([".t.", "t.t"], ex, y + 6, { t: led });
+    else box(ex, y + 6, 3, 4, led);
+  }
+  box(x + 5, y - 4, 1, 5, shade);
+  box(x + 4, y - 6, 3, 3, led);
+  var base = MID + 47;
+  box(base - 13, DESK, 27, 4, 0x222e4c);
+  box(base - 13, DESK, 27, 1, teal);
+  box(base + 9, DESK + 4, 3, 10, 0x253551);
+  if (!asleep && doing.name !== "cat") {
+    box(base - 9, DESK - 8, 19, 8, 0x42567d);
+    box(base - 9, DESK - 8, 19, 1, 0xb6d7ed);
+    if (dance) for (var i = 0; i < 5; i++) {
+      var h = 1 + Math.floor(chance(i + beat) * 5);
+      box(base - 6 + i * 3, DESK - h - 1, 2, h, hue(beat * 50 + i * 30));
+    }
+    else sprite(["t.....", ".t....", "..t...", ".t.ttt", "t....."], base - 3, DESK - 6, {t: teal});
+  }
+}
+
+// A tap or a new floor sends a letter across the roof. Keep questions unobstructed.
+function delivery(ms, age) {
+  var t = age / 4800;
+  if (t < 0 || t >= 1) return;
+  var x = MID + 43 - 26 * Math.min(1, t * 1.6), y = DESK - 32 - 4 * Math.sin(t * Math.PI);
+  if (t < 0.63) {
+    var wing = Math.floor(ms / 125) % 2;
+    sprite(["..www......", ".wkwwo.....", "owwwww...ww", "..wwwwwwww.", "...bbbbbb.."], x - 6, y - 6, {w:0xffffff,k:0x182035,o:0xffad49,b:0x91b6e4});
+    sprite(wing ? ["...ww", "..www", ".wwww", "wwww."] : ["wwww.", ".www.", "..ww."], x - 1, y - (wing ? 9 : 4), {w:0xc0deff});
+    sprite(["ggggggggg","gwwwwwwwg","gwgwwwgwg","gwwgrgwwg","gwwwwwwwg","ggggggggg"], x - 5, y, {g:0xcf7e33,w:0xffefba,r:0xf03d58});
+  } else {
+    sprite([".rr.rr.","rwrrrrr","rrrrrrr",".rrrrr.","..rrr..","...r..."], x - 3, y - 25 * (t - 0.63), {r:0xff426c,w:0xffdce3});
+    for (var i = 0; i < 9; i++) {
+      var radius = (t - 0.63) * 55;
+      dot(x + radius * Math.cos(i * 2.4), y + radius * Math.sin(i * 2.4), 0xffdc79);
+    }
+  }
+}
+
+// A blue city bus on the boulevard below the terrace.
+function boulevard(s) {
+  var y = FLOOR - 3, x = Math.floor(s.ms / 85) % (W + 90) - 35;
+  box(0, y, W, 3, 0x202637);
+  for (var i = 0; i < W; i += 12) box(i, y + 1, 5, 1, 0x93846f);
+  box(x, y - 9, 29, 9, 0x197bc4);
+  box(x + 1, y - 10, 26, 1, s.snow ? 0xffffff : 0xabc7dc);
+  box(x, y - 4, 29, 1, 0xf8f8fa);
+  for (i = 1; i < 29; i += 4) box(x + i, y - 8, 3, 4, s.day < 0.5 ? 0xffd388 : 0x1f364f);
+  box(x + 4, y - 1, 4, 3, 0x0c101e);
+  box(x + 21, y - 1, 4, 3, 0x0c101e);
+  box(x + 27, y - 3, 2, 2, 0xffee88);
+  dot(x, y - 2, 0xff4355);
+  if (s.day < 0.5) for (i = 0; i < 14; i++) veil(x + 29 + i, y, 0xffe79c, (14 - i) / 22);
+}
+
+// The cat takes a short flight and lands back on the terrace.
+function spaceCat(age, fur) {
+  var t = age / 7800, lift = Math.min(1, t * 5, (1 - t) * 5);
+  var flight = Math.max(0, Math.min(1, (t - 0.2) / 0.6));
+  var x = MID + 47 - Math.round(104 * Math.pow(Math.sin(flight * Math.PI), 2));
+  var y = FLOOR - Math.round((FLOOR - (H >= 150 ? 70 : 42)) * lift) + Math.round(Math.sin(t * 32) * lift);
+  var cyan = 0x5bfff0;
+  for (var k = 0; k < 10; k++) {
+    var line = 2 + (Math.floor(age / 85) + k * 3) % 13;
+    veil(x - 5 + k, y + line, cyan, (15 - line) * 0.05);
+  }
+  disc(x, y - 4, 7, function (a, b) { veil(a, b, 0x63d9ff, 0.42); });
+  sprite(["g.....g","ggggggg","ggygygg","ggggggg",".ggggg."], x - 3, y - 8, {g:fur,y:0x192238});
+  box(x - 8, y - 3, 17, 4, 0x4d618e);
+  box(x - 11, y - 2, 23, 2, 0xc5dfff);
+  for (k = -2; k <= 2; k++) box(x + k * 4 - 1, y - 2, 2, 2, (Math.floor(age / 150) + k + 3) % 3 ? cyan : 0xff698c);
+}
+
 function terrace(s, mood, ms) {
   var floor = s.snow ? 0xe6edf5 : mix(0x2b2430, 0x9a6a4a, 0.25 + s.day * 0.75), gap = mix(floor, 0x000000, 0.25), night = 1 - s.day;
   for (var x = 0; x < W; x++) for (var y = FLOOR; y < STRIP; y++) dot(x, y, y === FLOOR ? mix(floor, 0xffffff, 0.15) : (x + (y > FLOOR + 4 ? 9 : 0)) % 18 === 0 || y === FLOOR + 4 ? gap : floor);
@@ -401,8 +523,13 @@ function terrace(s, mood, ms) {
   var doing = act(s, mood, ms);
   robot(s, mood, ms, doing);
   desk(s, ms, doing);
+  var age = Date.now() - Math.max(poked, grownAt);
+  courier(s, doing, age);
+  if (mood !== "waiting") delivery(ms, age);
   var breath = Math.floor(ms / (s.music ? 250 : 1200)) % 2; // the cat nods to the music
   var fur = mix(0x7d5230, 0xe39a4a, 0.3 + s.day * 0.7);
+  var flight = Date.now() - launched;
+  if (flight < 7800 && mood !== "waiting") return spaceCat(flight, fur);
   sprite(CAT, MID + 42, FLOOR - 4 - breath, { k: fur });
   if (breath) box(MID + 43, FLOOR, 7, 1, fur);
   if (Math.floor(ms / 300) % 9 < 2) dot(MID + 50, FLOOR - 5, fur);
@@ -674,6 +801,7 @@ function clock(date) {
   outlined(two(date.getHours()), left, 2, "#FFFFFF", 2);
   if (date.getSeconds() % 2 === 0) outlined(":", left + 16, 2, "#FFFFFF", 2);
   outlined(two(date.getMinutes()), left + 20, 2, "#FFFFFF", 2);
+  if (H < 150) return;
   var forms = [month + " " + day, month.slice(0, 3) + " " + day, month.slice(0, 3)].map(function (rest) { return date.getDate() + " " + rest; });
   var text = forms.filter(function (form) { return textWidth(form, 1) <= WIDTH - 2; })[0];
   outlined(text, (WIDTH - textWidth(text, 1)) / 2, 14.67, "#FFE3B0", 1);
@@ -690,6 +818,11 @@ function headlines(d, n, config, now) {
   function way(up) { return up ? "#4ADE80" : "#F87171"; }
   var list = [];
   if (n.music) [n.music.title, n.music.artist].forEach(function (text) { if (text) list.push([text, "#7EE0A1"]); });
+  if (H < 150) {
+    var date = new Date(now);
+    list.push([date.getDate() + " " + MONTHS[date.getMonth()], "#FFE3B0"]);
+  }
+  if (typeof n.built === "number" && n.built > 0) list.push(["BUGÜN " + n.built + " İŞ", "#71EDD4"]);
   if (d.weather) list.push([config.city + " " + (Math.round(d.weather.now) + 0) + "° " + condition(d.weather.code), "#93C5FD"]);
   if (d.gold && on("tr-gold-price")) list.push(["GRAM " + money(d.gold.satis, 0) + " TL", d.gold.yon === "moneyNat" ? "#FACC15" : way(d.gold.yon === "moneyUp")]);
   if (d.rates && on("currency")) ["USD", "EUR"].forEach(function (code) { if (d.rates[code]) list.push([code + " " + money(d.rates[code].satis, 2), way(d.rates[code].yon !== "moneyDown")]); });
@@ -755,6 +888,7 @@ function draw(d, n, config, now) {
   houses(s, hour, built);
   crane(s, built);
   if (s.left !== null) cableCar(s, s.left);
+  boulevard(s);
   falling(s);
   terrace(s, mood, s.ms);
   clock(date);
