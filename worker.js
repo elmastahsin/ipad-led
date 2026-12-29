@@ -79,10 +79,13 @@
 
   importScripts(folder + "module.js");
 
+  var quiet = true;
   function frame() {
     self.clear();
     try { self.render(config); } catch (e) { self.log(e); }
     self.postMessage(pixels);
+    // A module that has nothing worth a box says so with quiet().
+    if (self.quiet && self.quiet() !== quiet) self.postMessage(quiet = !quiet);
   }
   self.onmessage = function (e) {
     if (typeof e.data === "string") self.handleAction(e.data);

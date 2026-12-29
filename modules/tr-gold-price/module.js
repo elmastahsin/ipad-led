@@ -4,6 +4,17 @@ var selectedCode = null;
 var lastConfigType = null;
 
 var API_URL = "https://api.genelpara.com/json/?list=altin";
+// Added for iPad LED: when genelpara.com refuses, the ounce price of a gold-backed coin stands in, marked with "~".
+var SPARE_URL = "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana,ripple,pax-gold&vs_currencies=usd,eur,try&include_24hr_change=true";
+function spare() {
+  var body = httpGet(SPARE_URL);
+  if (!body) return;
+  var ounce = JSON.parse(body)["pax-gold"], yon = ounce.try_24h_change >= 0 ? "moneyUp" : "moneyDown";
+  cachedData = {
+    GA: { satis: ounce["try"] / 31.1035, yon: yon, about: true },
+    XAUUSD: { satis: ounce.usd, yon: ounce.usd_24h_change >= 0 ? "moneyUp" : "moneyDown", about: true }
+  };
+}
 
 // 12x12 pixel-art gold coin
 // 0: empty, 1: bronze rim, 2: gold body, 3: bright gold bevel, 4: inner medallion
@@ -63,7 +74,10 @@ function load() {
   lastTry = now;
   try {
     var body = httpGet(API_URL);
-    if (!body) return;
+    if (!body) {
+      if (!cachedData || !cachedData.GA || cachedData.GA.about) spare();
+      return;
+    }
     var res = JSON.parse(body);
     if (res && res.success && res.data) {
       cachedData = res.data;
@@ -141,6 +155,7 @@ function draw(config, spec, item, now) {
   drawText(spec.label, 16, 2, "#FDE68A", 1);
 
   var priceStr = formatPrice(item ? item.satis : null, spec.currency);
+  if (item && item.about) priceStr = "~" + priceStr;
   drawText(priceStr, 16, 9, priceColor, 1);
 
   var yon = item ? item.yon : "moneyNat";

@@ -53,6 +53,16 @@ for (const id of readdirSync(new URL("modules/", import.meta.url)).filter((f) =>
     for (const minutes of [0, 59, 60, 1439, 1440, 99999]) assert.ok(25 + on.box.textWidth(on.box.ago(minutes * 60000), 1) <= 64);
   }
   if (id === "crypto") assert.equal(on.box.dollars(1234567.4), "$1,234,567");
+  if (id === "earthquake") {
+    const { box } = on, now = Date.now();
+    const quiet = (mag, hours) => { box.quake = { mag, km: 1, at: now - hours * 3600000 }; return box.quiet(); };
+    assert.deepEqual([quiet(3.9, 1), quiet(4, 1), quiet(6, 25)], [true, false, true]);
+    for (let t = 0; t < 12000; t += 100) box.draw({ mag: 9.5, km: 1, at: 0 }, t);
+  }
+  if (id === "crypto") {
+    assert.equal(on.box.dollars(0.747), "$0.75");
+    for (let t = 0; t < 10000; t += 100) on.box.draw(on.box.prices, t);
+  }
   if (id === "meeting") {
     const { box } = on, m = 60000;
     assert.equal(box.next([10 * m, 60 * m], 14 * m), 10 * m);
@@ -146,6 +156,40 @@ console.log("ok agent-status");
     assert.ok(asked <= 290 && asked > 200, `gold asks ${asked} times a day`);
   }
   console.log("ok request limit");
+}
+
+{
+  // genelpara.com refuses: the coins stand in, until it answers again
+  const coins = '{"bitcoin":{"usd":50000,"eur":40000,"try":2000000},"pax-gold":{"usd":3000,"try":311035,"try_24h_change":-1,"usd_24h_change":1}}';
+  for (const id of ["tr-gold-price", "currency", "scene"]) {
+    const { box, logs } = run(id, false);
+    let now = Date.now(), refuses = true;
+    box.XMLHttpRequest = class {
+      open(_, url) { this.url = url; }
+      send() {
+        const own = this.url.includes("genelpara"), key = Object.keys(API).find((k) => this.url.includes(k));
+        this.status = own && refuses ? 429 : 200;
+        this.responseText = own ? API[key].replace('"USD"', '"GA":{"satis":"6036","yon":"moneyUp"},"USD"') : this.url.includes("coingecko") ? coins : API[key];
+      }
+    };
+    box.Date = class extends Date { static now() { return now; } };
+    vm.runInContext("Date = this.Date", box);
+    logs.length = 0;
+    const later = () => { for (let i = 0; i < 1200; i++) { now += 1000; box.load({ lat: "1", lon: "1" }); } };
+    const gold = () => (id === "scene" ? box.data.gold : box.cachedData.GA), rates = () => (id === "scene" ? box.data.rates : box.rates);
+    later();
+    if (id !== "currency") assert.ok(gold().about && Math.round(gold().satis) === 10000);
+    if (id !== "tr-gold-price") assert.deepEqual([rates().USD.satis, rates().EUR.satis], [40, 50]);
+    refuses = false;
+    later();
+    if (id !== "currency") assert.equal(gold().satis, "6036");
+    if (id !== "tr-gold-price") assert.equal(rates().USD.satis, "51.6809");
+    refuses = true;
+    later();
+    if (id !== "currency") assert.equal(gold().satis, "6036", "an old real price stays");
+    assert.deepEqual(logs, []);
+  }
+  console.log("ok spare prices");
 }
 
 const LedCalendar = vm.runInThisContext(read("extension/calendar.js") + ";LedCalendar");

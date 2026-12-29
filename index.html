@@ -81,22 +81,23 @@
 // The clock fills the top panel; the others share the four boxes of the grid, those chosen in the settings.
 // `tap` lists the module's own actions, run in turn on each tap. Swiping sideways shows one module
 // alone, swiping again goes back. Swiping up or down turns to the next boxes. Tapping the clock opens the settings.
+// A quiet module has nothing worth a box now; its worker says when that changes.
 // Guests come only while they have news: "first" or "last" in the grid.
 var MODULES = [
   { id: "clock", rows: 27, tap: [] },
   { id: "tr-gold-price", name: "Altın", tap: ["ceyrek", "tam", "ons", "gram"] },
   { id: "weather", name: "Hava", tap: ["toggle"] },
   { id: "currency", name: "Döviz", tap: [] },
-  { id: "earthquake", name: "Deprem", tap: [] },
   { id: "crypto", name: "Kripto", tap: [] },
   { id: "focus", name: "Odak sayacı", tap: ["toggle"] },
   { id: "year", name: "Yıl", tap: [] },
+  { id: "earthquake", name: "Deprem (4 ve üstü olunca)", tap: [], quiet: true },
   { id: "meeting", name: "Toplantı (yaklaşınca)", tap: [], guest: "first" },
   { id: "agent", name: "Claude Code (haber gelince)", tap: [], guest: "first" },
   { id: "music", name: "Müzik (çalınca)", tap: [], guest: "last" }
 ];
 var PAIR = ["tr-gold-price", "crypto"]; // take turns in one box
-var GAP = 16, PLACES = 4, STEPS = 14, PAGE_MS = 20000, TURN_MS = 10000, AFTER_TOUCH_MS = 60000;
+var GAP = 16, PLACES = 4, STEPS = 18, PAGE_MS = 20000, TURN_MS = 10000, AFTER_TOUCH_MS = 60000;
 var GUESTS = MODULES.filter(function (module) { return module.guest; });
 var first = 0, turn = 0, timer = null, restUntil = 0;
 var alone = null; // the panel shown by itself
@@ -128,7 +129,7 @@ function residents() {
 // The boxes to go through, each a list of the modules that take turns in it.
 function boxes() {
   var list = [];
-  residents().filter(isOn).forEach(function (module) {
+  residents().filter(function (module) { return isOn(module) && !module.quiet; }).forEach(function (module) {
     var shared = PAIR.indexOf(module.id) >= 0 && list.filter(function (box) { return PAIR.indexOf(box[0].id) >= 0; })[0];
     if (shared) shared.push(module);
     else list.push([module]);
@@ -193,6 +194,17 @@ function tellScene() {
   SCENE.worker.postMessage({ meeting: meeting ? nextMeeting(meeting) || null : null, agent: latest("agent"), music: latest("music"), off: settings.off, built: builtToday() });
 }
 
+// The ways a box changes: the order in which its LED blocks light up, 0 first and 1 last.
+var WAYS = [
+  function () { return Math.random(); },
+  function (x) { return x / 64; },
+  function (x, y, rows) { return y / rows; },
+  function (x) { return Math.abs(x - 31.5) / 32; },
+  function (x, y, rows) { return (x + y) / (64 + rows); },
+  function (x, y) { return y % 2 ? x / 64 : 1 - (x + 1) / 64; }
+];
+var way = 0, before = [];
+
 function layout() {
   document.body.className = settings.view;
   if (settings.view === "scene") return showScene();
@@ -206,13 +218,16 @@ function layout() {
   var big = snap(Math.min(w / 192, (h - GAP * (rows + 2) - 48 * rows * small) / 81));
   grid.style.width = small * 192 * columns + GAP * (columns - 1) + "px";
   grid.style.height = small * 48 * rows + GAP * (rows - 1) + "px";
+  way++;
   MODULES.forEach(function (module, index) {
-    var panel = module.panel, visible = alone ? alone === panel : !index || now.indexOf(module) >= 0;
-    if (visible && panel.style.display === "none") module.appear();
+    var panel = module.panel, slot = now.indexOf(module), visible = alone ? alone === panel : !index || now.indexOf(module) >= 0;
+    var last = !alone && before[slot]; // what this place showed until now
+    if (visible && (panel.style.display === "none" || last && last !== module)) module.appear(last ? last.picture() : null, Math.max(0, slot));
     panel.style.display = visible ? "" : "none";
-    panel.style.order = now.indexOf(module);
+    panel.style.order = slot;
     panel.style.setProperty("--cell", (alone ? snap(Math.min(w / 192, h / (module.rows * 3))) : index ? small : big) + "px");
   });
+  before = alone ? [] : now;
   if (alone) {
     grid.style.width = "auto";
     grid.style.height = "auto";
@@ -264,22 +279,24 @@ MODULES.forEach(function (module, index) {
 
   var ctx = panel.querySelector("canvas").getContext("2d");
   var image = ctx.createImageData(192, module.rows * 3);
-  // A box that comes in lights up LED block by LED block, in a random order.
-  var picture = null, steps = 0, noise = [];
-  for (var n = 0; n < 64 * module.rows; n++) noise.push(Math.random());
+  // A box that changes goes from the old picture to the new one LED block by LED block, with a bright edge between.
+  var picture = null, old = null, steps = 0, order = [];
   function show() {
     if (!picture) return;
     image.data.set(picture);
     if (steps) for (var y = 0; y < module.rows * 3; y++) for (var x = 0; x < 192; x++) {
-      if (noise[Math.floor(y / 3) * 64 + Math.floor(x / 3)] < 1 - steps / STEPS) continue;
-      var at = (y * 192 + x) * 4;
-      image.data[at] = image.data[at + 1] = image.data[at + 2] = 18;
+      var done = 1 - steps / STEPS - order[Math.floor(y / 3) * 64 + Math.floor(x / 3)], at = (y * 192 + x) * 4;
+      if (done > 0.1) continue;
+      for (var c = 0; c < 3; c++) image.data[at + c] = done > 0 ? [70, 200, 190][c] : old ? old[at + c] : 18;
     }
     ctx.putImageData(image, 0, 0);
   }
-  module.appear = function () {
+  module.picture = function () { return picture; };
+  module.appear = function (from, slot) {
     if (steps) return;
-    steps = STEPS;
+    old = from;
+    for (var n = 0; n < 64 * module.rows; n++) order[n] = WAYS[way % WAYS.length](n % 64, Math.floor(n / 64), module.rows);
+    steps = STEPS + slot * 3; // one box after the other
     (function next() {
       show();
       if (steps && --steps) setTimeout(next, 50);
@@ -290,6 +307,10 @@ MODULES.forEach(function (module, index) {
   module.start = function () {
     var worker = module.worker = new Worker("worker.js?" + module.id + "&" + module.rows);
     worker.onmessage = function (e) {
+      if (typeof e.data === "boolean") {
+        module.quiet = e.data;
+        return layout();
+      }
       picture = e.data;
       if (!steps) show();
     };
@@ -302,7 +323,10 @@ MODULES.forEach(function (module, index) {
   var taps = 0, startX = 0, startY = 0;
   panel.onclick = function () {
     schedule(AFTER_TOUCH_MS);
-    if (module.tap.length) module.worker.postMessage(module.tap[taps++ % module.tap.length]);
+    if (!module.tap.length) return;
+    way++;
+    module.appear(picture, 0);
+    module.worker.postMessage(module.tap[taps++ % module.tap.length]);
   };
   panel.addEventListener("touchstart", function (e) {
     startX = e.changedTouches[0].clientX;

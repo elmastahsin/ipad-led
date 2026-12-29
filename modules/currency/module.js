@@ -8,12 +8,20 @@ function load() {
   lastTry = Date.now();
   try {
     var body = httpGet("https://api.genelpara.com/json/?list=doviz&sembol=USD,EUR");
-    if (!body) return;
+    if (!body) return rates && !rates.about ? null : spare();
     var answer = JSON.parse(body);
     if (answer.success) rates = answer.data;
   } catch (e) {
     log("currency fetch error: " + e);
   }
+}
+
+// When genelpara.com refuses: what a bitcoin costs in each currency gives their rates.
+function spare() {
+  var body = httpGet("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana,ripple,pax-gold&vs_currencies=usd,eur,try&include_24hr_change=true");
+  if (!body) return;
+  var coin = JSON.parse(body).bitcoin;
+  rates = { about: true, USD: { satis: coin["try"] / coin.usd }, EUR: { satis: coin["try"] / coin.eur } };
 }
 
 function price(raw) {

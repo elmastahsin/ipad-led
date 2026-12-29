@@ -7,7 +7,7 @@ import Foundation
 let descriptors = CTFontManagerCreateFontDescriptorsFromURL(URL(fileURLWithPath: CommandLine.arguments[1]) as CFURL) as! [CTFontDescriptor]
 let units: [Character: Int] = ["M": 4, "W": 4, " ": 2, ".": 1, ":": 1, "!": 1, "|": 1, "'": 1, ",": 2, ";": 2, "(": 2, ")": 2, "[": 2, "]": 2]
 let sizes: [(scale: Int, characters: String)] = [
-  (1, "ABCDEFGHIJKLMNOPQRSTUVWXYZÇĞİÖŞÜ0123456789 .,:;-+$%/?!()[]'\"&#|_=*@°"), (2, "0123456789-°:.,"), (3, "0123456789:")
+  (1, "ABCDEFGHIJKLMNOPQRSTUVWXYZÇĞİÖŞÜ0123456789 .,:;-+$%/?!()[]'\"&#|_=*@°~"), (2, "0123456789-°:.,"), (3, "0123456789:")
 ]
 let over = 8 // samples per dot in each direction
 

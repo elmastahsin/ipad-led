@@ -1,6 +1,6 @@
 {
   "name": "Hava",
-  "refreshInterval": 0.4,
+  "refreshInterval": 0.2,
   "inputs": [
     { "key": "city", "label": "Şehir", "type": "string", "default": "ANKARA" },
     { "key": "lat", "label": "Enlem", "type": "string", "default": "39.93" },

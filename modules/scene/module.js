@@ -34,8 +34,8 @@ var SOURCES = [
   { key: "gold", module: "tr-gold-price", every: 600000, url: function () { return "https://api.genelpara.com/json/?list=altin"; }, read: function (a) { return a.data.GA; } },
   { key: "rates", module: "currency", every: 600000, url: function () { return "https://api.genelpara.com/json/?list=doviz&sembol=USD,EUR"; }, read: function (a) { return a.data; } },
   { key: "crypto", module: "crypto", every: 600000, url: function () {
-    return "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true";
-  }, read: function (a) { return a.bitcoin; } },
+    return "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana,ripple,pax-gold&vs_currencies=usd,eur,try&include_24hr_change=true";
+  }, read: function (a) { return a; } },
   { key: "quake", module: "earthquake", every: 300000, url: function (c) {
     return "https://www.seismicportal.eu/fdsnws/event/1/query?format=json&limit=1&orderby=time&minmag=3&maxradius=5&lat=" + encodeURIComponent(c.lat) + "&lon=" + encodeURIComponent(c.lon);
   }, read: function (a) { var p = a.features[0].properties; return { mag: p.mag, at: Date.parse(p.time) }; } }
@@ -50,9 +50,19 @@ function load(config) {
   try {
     var body = httpGet(due.url(config));
     if (body) data[due.key] = due.read(JSON.parse(body));
+    if (body && due.key === "crypto") spare(data.crypto);
   } catch (e) {
     log("scene " + due.key + ": " + e);
   }
+}
+
+// genelpara.com allows a household 1000 requests a day. When it refuses, a gold-backed coin and what a bitcoin costs
+// in each currency stand in.
+function spare(coins) {
+  var ounce = coins["pax-gold"], coin = coins.bitcoin;
+  if (ounce && (!data.gold || data.gold.about))
+    data.gold = { satis: ounce["try"] / 31.1035, degisim: ounce.try_24h_change, yon: ounce.try_24h_change >= 0 ? "moneyUp" : "moneyDown", about: true };
+  if (coin && coin.eur && (!data.rates || data.rates.about)) data.rates = { about: true, USD: { satis: coin["try"] / coin.usd }, EUR: { satis: coin["try"] / coin.eur } };
 }
 
 // ---- Drawing ----
@@ -380,6 +390,7 @@ function falling(s) {
   for (i = 0; i < (s.rain || 0); i++) {
     x = (chance(i) * (W + 30) + s.ms * 0.03) % (W + 30) - 15;
     y = (chance(i + 300) * FLOOR + s.ms * (0.16 + chance(i) * 0.06)) % FLOOR;
+    if (Math.abs(x - MID) < 31 && y > DESK - 46) continue; // dry under the umbrella
     for (var k = 0; k < 4; k++) veil(x + k * 0.35, y + k, 0xa9cdf2, 0.6);
     if (i % 3 === 0) veil(chance(i + Math.floor(s.ms / 250)) * W, FLOOR + 1 + i % 5, 0xcfe6ff, 0.6);
   }
@@ -546,10 +557,20 @@ function plant(x, s, ms) {
 }
 
 function umbrella(s) {
-  box(MID, DESK - 40, 1, 40, 0xc9ced8);
-  for (var y = 0; y < 8; y++) {
-    var half = Math.round(Math.sqrt(1 - Math.pow((8 - y) / 9, 2)) * 32);
-    for (var x = -half; x <= half; x++) dot(MID + x, DESK - 44 + y, s.snow && y < 2 ? 0xffffff : Math.floor((x + 40) / 10) % 2 ? 0xe4573d : 0xf6ead7);
+  // It stands on the desk behind the robot, in rain blue, with ribs, a tip and a scalloped edge.
+  box(MID - 19, DESK - 38, 2, 38, 0x9aa3b2);
+  box(MID, DESK - 49, 1, 3, 0x9aa3b2);
+  for (var y = 0; y < 11; y++) {
+    var half = Math.round(Math.sqrt(1 - Math.pow(Math.max(0, 9 - y) / 10, 2)) * 31);
+    for (var x = -half; x <= half; x++) {
+      var fold = Math.abs(x) % 12; // from rib to rib
+      if (y > 8 && Math.abs(fold - 6) < (y - 8) * 2) continue;
+      dot(MID + x, DESK - 46 + y, s.snow && y < 2 ? 0xffffff : fold === 0 && y > 1 ? 0x1d4e89 : x < -half * 0.3 ? 0x5aa9e6 : 0x3b82c4);
+    }
+  }
+  if (s.rain) for (var i = 0; i < 7; i++) { // drops bounce off
+    var t = (s.ms / 420 + chance(i)) % 1, at = Math.floor(chance(i + Math.floor(s.ms / 420 + chance(i)) * 7) * 50) - 25;
+    veil(MID + at + t * (at < 0 ? -3 : 3), DESK - 47 + Math.abs(at) / 5 - Math.sin(t * 3.1) * 4, 0xcfe6ff, 0.8);
   }
 }
 
@@ -823,11 +844,14 @@ function headlines(d, n, config, now) {
     list.push([date.getDate() + " " + MONTHS[date.getMonth()], "#FFE3B0"]);
   }
   if (typeof n.built === "number" && n.built > 0) list.push(["BUGÜN " + n.built + " İŞ", "#71EDD4"]);
-  if (d.weather) list.push([config.city + " " + (Math.round(d.weather.now) + 0) + "° " + condition(d.weather.code), "#93C5FD"]);
-  if (d.gold && on("tr-gold-price")) list.push(["GRAM " + money(d.gold.satis, 0) + " TL", d.gold.yon === "moneyNat" ? "#FACC15" : way(d.gold.yon === "moneyUp")]);
-  if (d.rates && on("currency")) ["USD", "EUR"].forEach(function (code) { if (d.rates[code]) list.push([code + " " + money(d.rates[code].satis, 2), way(d.rates[code].yon !== "moneyDown")]); });
-  if (d.crypto && on("crypto")) list.push(["BTC $" + String(Math.round(d.crypto.usd)).replace(/\B(?=(\d{3})+(?!\d))/g, ","), way(d.crypto.usd_24h_change >= 0)]);
-  if (d.quake && on("earthquake") && now - d.quake.at < 86400000) list.push(["DEPREM " + d.quake.mag.toFixed(1), "#FB923C"]);
+  if (d.weather) list.push([(Math.round(d.weather.now) + 0) + "° " + condition(d.weather.code), "#93C5FD"]);
+  if (d.gold && on("tr-gold-price")) list.push(["GRAM " + (d.gold.about ? "~" : "") + money(d.gold.satis, 0) + " TL", d.gold.yon === "moneyNat" ? "#FACC15" : way(d.gold.yon === "moneyUp")]);
+  if (d.rates && on("currency")) ["USD", "EUR"].forEach(function (code) { if (d.rates[code]) list.push([code + " " + money(d.rates[code].satis, 2), d.rates.about ? "#E2E8F0" : way(d.rates[code].yon !== "moneyDown")]); });
+  if (d.crypto && on("crypto")) [["BTC", "bitcoin"], ["ETH", "ethereum"], ["SOL", "solana"]].forEach(function (one) {
+    var coin = d.crypto[one[1]];
+    if (coin) list.push([one[0] + " $" + String(Math.round(coin.usd)).replace(/\B(?=(\d{3})+(?!\d))/g, ","), way(coin.usd_24h_change >= 0)]);
+  });
+  if (d.quake && on("earthquake") && d.quake.mag >= 4 && now - d.quake.at < 86400000) list.push(["DEPREM " + d.quake.mag.toFixed(1), "#FB923C"]);
   return list;
 }
 
@@ -839,8 +863,8 @@ function fit(text) {
   return (space > text.length / 2 ? text.slice(0, space) : text) + "..";
 }
 
-// One thing at a time, still, with a soft change every ten seconds. A waiting Claude Code or a meeting soon gets every other turn.
-var STAY = 10000, FADE = 500;
+// One thing at a time, still; every ten seconds the next one lights up from the middle. A waiting Claude Code or a meeting soon gets every other turn.
+var STAY = 10000, FADE = 500, OPEN = 900;
 function strip(s, d, n, config, now, ms) {
   for (var y = STRIP; y < H; y++) for (var x = 0; x < W; x++) dot(x, y, y === STRIP ? 0x3a4152 : 0x0d0f14);
   var list = headlines(d, n, config, now), turn = Math.floor(ms / STAY), item;
@@ -852,9 +876,14 @@ function strip(s, d, n, config, now, ms) {
   else if (s.left !== null) turn = turn >> 1;
   item = item || list[turn % list.length];
   if (!item) return;
-  var text = fit(item[0]), into = ms % STAY, shown = Math.min(1, (into + 125) / FADE, (STAY - into) / FADE);
+  var text = fit(item[0]), into = ms % STAY, shown = Math.min(1, (STAY - into) / FADE);
   var color = "#" + ("00000" + mix(0x0d0f14, parseInt(item[1].slice(1), 16), shown).toString(16)).slice(-6);
   drawText(text, Math.round((WIDTH - textWidth(text, 1)) / 2), HEIGHT - 6.33, color, 1);
+  var open = (into + 125) / OPEN * W / 2;
+  if (open < W / 2) for (x = 0; x < W; x++) {
+    var far = Math.abs(x - W / 2) - open;
+    if (far > 0) for (y = STRIP + 1; y < H; y++) dot(x, y, far < 2 ? 0x4b5568 : 0x0d0f14);
+  }
 }
 
 // ---- All together ----

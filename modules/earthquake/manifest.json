@@ -1,6 +1,6 @@
 {
   "name": "Deprem",
-  "refreshInterval": 1,
+  "refreshInterval": 0.1,
   "inputs": [
     { "key": "lat", "label": "Enlem", "type": "string", "default": "39.93" },
     { "key": "lon", "label": "Boylam", "type": "string", "default": "32.86" }
