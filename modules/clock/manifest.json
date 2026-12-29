@@ -1,0 +1,1 @@
+{ "name": "Saat", "refreshInterval": 0.5, "inputs": [{ "key": "color", "label": "Renk", "type": "color", "default": "#FFB000" }] }
