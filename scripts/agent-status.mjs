@@ -1,4 +1,5 @@
-// Claude Code hook: sends "waiting", "working" or "done" to the LED page, encrypted, and nothing else.
+// Claude Code hook: sends "waiting", "working" or "done" and how often it was done today to the LED page, encrypted,
+// and nothing else.
 // Set up once, with the code from the browser extension on the clipboard: node scripts/agent-status.mjs setup
 import { execFileSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -15,11 +16,11 @@ const FRESH = { waiting: 12 * 3600e3, working: 2 * 3600e3, done: 5 * 60e3 };
 
 const read = (path, otherwise) => { try { return readFileSync(path, "utf8"); } catch { return otherwise; } };
 
-async function send(state) {
+async function send(state, built) {
   const code = LedCrypto.clean(read(join(HOME, "code"), ""));
   if (!code) throw new Error("no code, run setup first"); // without one the topic and key would be the same for everybody
   const channel = await LedCrypto.open(code);
-  const body = await LedCrypto.seal(channel.key, { at: Date.now(), state });
+  const body = await LedCrypto.seal(channel.key, { at: Date.now(), state, built });
   const answer = await fetch(channel.agentUrl, { method: "POST", body, signal: AbortSignal.timeout(8000) });
   if (!answer.ok) throw new Error("ntfy.sh: " + answer.status);
 }
@@ -54,18 +55,25 @@ async function hook() {
   if (next) writeFileSync(file, next);
   else rmSync(file, { force: true });
 
+  // Every finished job adds a floor to the city of the live scene.
+  const day = new Date().toDateString();
+  let jobs = {};
+  try { jobs = JSON.parse(read(join(HOME, "jobs.json"), "{}")); } catch { /* start again */ }
+  if (jobs.day !== day) jobs = { day, count: 0 };
+  if (next === "done") writeFileSync(join(HOME, "jobs.json"), JSON.stringify({ day, count: ++jobs.count }));
+
   const sessions = readdirSync(SESSIONS).flatMap((id) => {
     const path = join(SESSIONS, id), state = read(path, "").split(" ")[0];
     return state in FRESH ? [{ state, at: statSync(path).mtimeMs }] : [];
   });
-  const state = overall(sessions, Date.now()) ?? "off", day = new Date().toDateString();
+  const state = overall(sessions, Date.now()) ?? "off";
   let last = {};
   try { last = JSON.parse(read(join(HOME, "last.json"), "{}")); } catch { /* written by two hooks at once: start again */ }
   const count = last.day === day ? last.count : 0;
   if (state === last.state || count >= DAILY) return;
   writeFileSync(join(HOME, "last.json"), JSON.stringify({ day, count: count + 1, state }));
   try {
-    await send(state);
+    await send(state, jobs.count);
   } catch (e) {
     writeFileSync(join(HOME, "last.json"), JSON.stringify({ day, count: count + 1 })); // the next event tries again
     throw e;
@@ -83,7 +91,7 @@ async function setup() {
     copyFileSync(fileURLToPath(import.meta.url), join(HOME, "agent-status.mjs"));
     copyFileSync(CRYPTO, join(HOME, "crypto.js"));
   }
-  await send("done");
+  await send("done", 0);
   console.log("Hazır. iPad'de birkaç saniye içinde CLAUDE BİTTİ görünmeli.");
 }
 

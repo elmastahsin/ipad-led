@@ -73,6 +73,11 @@ for (const id of readdirSync(new URL("modules/", import.meta.url)).filter((f) =>
     assert.deepEqual({ ...box.light(midnight + 12 * hour, { rise: midnight + 8 * hour, set: midnight + 18 * hour }) }, { day: 1, glow: 0 });
     assert.deepEqual({ ...box.light(midnight + 8 * hour, { rise: midnight + 8 * hour, set: midnight + 18 * hour }) }, { day: 0.5, glow: 1 });
     assert.equal(box.money("5967.4", 0), "5.967");
+    const sum = (n) => box.floors(n).reduce((a, b) => a + b, 0), empty = sum(0), most = box.SITES.length;
+    for (const n of [1, 7, 40, most]) assert.equal(sum(n), empty + n);
+    assert.equal(sum(most + 50), empty + most);
+    assert.ok(Math.max(...box.floors(most)) <= 9 && new Set(box.floors(most)).size > 2);
+    for (const built of [0, 1, 30, 500]) for (const degisim of ["+9", "-9", "", undefined]) for (const h of [0, 13]) box.draw({ gold: { satis: "1", degisim } }, { agent: null, music: { title: "A", artist: "" }, off: [], built }, { city: "X" }, new Date(2027, 0, 1, h).getTime());
     assert.equal(box.fit("Let It Be"), "Let It Be");
     const long = box.fit("A very long song title that never ends (Official Video)");
     assert.ok(long.endsWith("..") && box.textWidth(long, 1) <= 66, long);

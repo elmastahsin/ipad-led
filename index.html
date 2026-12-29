@@ -101,6 +101,14 @@ var first = 0, turn = 0, timer = null, restUntil = 0;
 var alone = null; // the panel shown by itself
 // The other view: one module over the whole screen instead of the clock and the boxes.
 var SCENE = { panel: null, worker: null, size: "" };
+
+// How many jobs Claude Code finished today, or null when the Mac never told. The scene's city grows with it.
+function builtToday() {
+  var latest = news.agent && news.agent.value;
+  if (latest && typeof latest.built === "number") localStorage.setItem("built", JSON.stringify({ day: new Date(latest.at).toDateString(), count: latest.built }));
+  var known = JSON.parse(localStorage.getItem("built") || "null");
+  return !channel || !known ? null : known.day === new Date().toDateString() ? known.count : 0;
+}
 var grid = document.getElementById("grid");
 
 // The settings: the order of the modules and those switched off. Modules added later come last and are on.
@@ -178,7 +186,7 @@ function hideScene() {
 function tellScene() {
   if (!SCENE.worker) return;
   function latest(id) { return guests().some(function (guest) { return guest.id === id; }) ? news[id].value : null; }
-  SCENE.worker.postMessage({ agent: latest("agent"), music: latest("music"), off: settings.off });
+  SCENE.worker.postMessage({ agent: latest("agent"), music: latest("music"), off: settings.off, built: builtToday() });
 }
 
 function layout() {

@@ -1,5 +1,7 @@
 // A roof terrace in Ankara, full screen. Sun, moon and weather follow the real ones, a robot at the desk shows
 // what Claude Code does and dances to the music, and a LED strip carries the numbers.
+// Every job Claude Code finishes adds a floor to the city, which starts low again each morning; the balloon flies
+// as high as gold stands that day; at night each song colours the sky in its own way.
 // Draws single LEDs through LEDS (see worker.js) with colours as numbers; distances are in LEDs.
 var W = LEDS.width, H = LEDS.height;
 var STRIP = H - 24, FLOOR = STRIP - 8, DESK = FLOOR - 14, MID = Math.floor(W / 2);
@@ -7,10 +9,15 @@ var TALL = H > W ? 16 : 0; // room for a higher castle and tower when upright
 
 // ---- Data ----
 var data = { weather: null, gold: null, rates: null, crypto: null, quake: null };
-var news = { agent: null, music: null, off: [] };
+var news = { agent: null, music: null, off: [], built: null };
 var tries = {}, poked = 0;
 
-function receive(message) { news = message; }
+var grownAt = 0; // when the latest floor came
+
+function receive(message) {
+  if (news.built !== null && message.built > news.built) grownAt = Date.now();
+  news = message;
+}
 function handleAction(id) { if (id === "poke") poked = Date.now(); }
 
 var SOURCES = [
@@ -225,15 +232,50 @@ function tower(x, s) {
   if (s.day < 0.5 && Math.floor(s.ms / 1000) % 2) dot(x, y - 3, 0xff3b30);
 }
 
-function houses(s, hour) {
+// The plots are always the same. Without a Mac the houses have a fixed height, else two floors and one more per job.
+var PLOTS = [];
+for (var plotX = -4, plot = 0; plotX < W; plot++) {
+  var plotW = 13 + Math.floor(chance(plot + 11) * 10);
+  PLOTS.push({ x: plotX, w: plotW, h: 18 + Math.floor(chance(plot + 23) * 22) });
+  plotX += plotW + (chance(plot + 31) > 0.6 ? 2 : 0);
+}
+// Which plot gets the next floor, for every job until the city is full: round after round over all plots, each round
+// in another order. Each house has a height of its own that it stops at.
+var SITES = [];
+for (var round = 0; round < 7; round++) {
+  PLOTS.map(function (_, i) { return i; })
+    .sort(function (a, b) { return chance(a + round * 50) - chance(b + round * 50); })
+    .forEach(function (i) { if (round < 2 + Math.floor(chance(i + 61) * 6)) SITES.push(i); });
+}
+function floors(built) {
+  var list = PLOTS.map(function () { return 2; });
+  SITES.slice(0, built).forEach(function (i) { list[i]++; });
+  return list;
+}
+
+// The crane stands on the house that grew last and lets a new floor down.
+function crane(s, built) {
+  if (!built || built > SITES.length) return;
+  var last = SITES[built - 1], p = PLOTS[last], roof = FLOOR - floors(built)[last] * 6 - 3, x = p.x + Math.floor(p.w / 2), steel = mix(0x6b4a10, 0xf5b820, 0.35 + s.day * 0.65);
+  for (var y = roof - 15; y < roof; y++) { dot(x, y, steel); dot(x + 2, y, steel); if (y % 3 === 0) dot(x + 1, y, steel); }
+  box(x - 5, roof - 16, 20, 1, steel);
+  box(x - 5, roof - 15, 3, 3, 0x59606e);
+  var since = Date.now() - grownAt, fresh = since < 5000, swing = fresh ? 0 : Math.round(Math.sin(s.ms / 1100) * 2);
+  var rope = fresh ? 3 + since / 5000 * 10 : 5;
+  box(x + 11 + swing, roof - 15, 1, rope, 0xcbd5e1);
+  box(x + (fresh ? 7 : 10) + swing, roof - 15 + rope, fresh ? 9 : 3, fresh ? 4 : 2, fresh ? 0xffc766 : steel);
+  if (s.day < 0.5 && Math.floor(s.ms / 800) % 2) dot(x + 1, roof - 17, 0xff3b30);
+}
+
+function houses(s, hour, built) {
   // How many windows are lit: most in the evening, few late at night.
   var awake = s.day > 0.6 ? 0.04 : hour >= 17 && hour < 23 ? 0.6 : hour === 23 || hour === 6 || hour === 7 ? 0.3 : 0.1;
-  var paints = [0xc98f6b, 0xb7a58e, 0x9fb0b8, 0xd2b48c, 0xa8745c], x = -4, n = 0;
-  while (x < W) {
-    var w = 13 + Math.floor(chance(n + 11) * 10), h = 18 + Math.floor(chance(n + 23) * 22), y = FLOOR - h;
+  var paints = [0xc98f6b, 0xb7a58e, 0x9fb0b8, 0xd2b48c, 0xa8745c], high = built === null ? null : floors(built);
+  PLOTS.forEach(function (p, n) {
+    var x = p.x, w = p.w, y = FLOOR - (high ? high[n] * 6 + 3 : p.h);
     var wall = mix(mix(0x171c30, paints[n % paints.length], s.day * 0.85), s.low, 0.12);
-    box(x, y, w, h, wall);
-    box(x + w - 2, y, 2, h, mix(wall, 0x000000, 0.25));
+    box(x, y, w, FLOOR - y, wall);
+    box(x + w - 2, y, 2, FLOOR - y, mix(wall, 0x000000, 0.25));
     box(x, y - 1, w, 1, s.snow ? 0xf2f6fb : mix(wall, 0x000000, 0.35));
     if (s.snow) box(x, y - 2, w - 1, 1, 0xf2f6fb);
     else if (chance(n + 5) > 0.5) { box(x + 4, y - 5, 4, 4, mix(wall, 0x000000, 0.2)); box(x + w - 6, y - 7, 1, 6, 0x59606e); }
@@ -241,9 +283,61 @@ function houses(s, hour) {
       var id = n * 97 + r * 13 + c, lit = chance(id + Math.floor((s.ms / 60000 + id) / 9)) < awake;
       box(wx, wy, 3, 3, lit ? (chance(id) > 0.25 ? 0xffc766 : 0x9fd0ff) : mix(wall, 0x0a1020, 0.55));
     }
-    x += w + (chance(n + 31) > 0.6 ? 2 : 0);
-    n++;
+  });
+}
+
+// A balloon for gold: in the middle when the price stands still, above the roofs when it rises, behind them when it falls.
+function balloon(s, gold) {
+  var percent = Math.max(-1.5, Math.min(1.5, parseFloat(gold.degisim) || 0)), x = Math.round(W * 0.69 + Math.sin(s.ms / 9000) * 5);
+  var y = Math.round(FLOOR - 42 - percent * 13 + Math.sin(s.ms / 1700)), dim = 0.65 + 0.35 * s.day, glow = s.day < 0.5 && Math.floor(s.ms / 700) % 5 < 2;
+  disc(x, y, 8, function (px, py, dx, dy) {
+    var c = Math.abs(dx) < 2 ? 0xfff0a8 : Math.abs(dx) < 5 ? 0xfacc15 : 0xd99a06;
+    dot(px, py, mix(0x2a2010, c, glow ? 1 : dy > 5 ? dim * 0.8 : dim));
+  });
+  box(x - 4, y + 9, 9, 1, mix(0x2a2010, 0xb45309, dim));
+  [-3, 3].forEach(function (side) { for (var i = 0; i < 4; i++) dot(x + side - Math.sign(side) * (i > 1 ? 1 : 0), y + 10 + i, 0x7c5a32); });
+  box(x - 2, y + 14, 5, 3, mix(0x20140a, 0x9a6236, dim));
+}
+
+// Northern lights in two colours that belong to the song.
+function aurora(s, song) {
+  var hash = 0, name = song.title + song.artist, strength = (1 - s.day * 2.5) * (1 - s.cover * 0.7);
+  if (strength <= 0) return;
+  for (var i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) % 3600;
+  var one = hue(hash / 10), two = hue(hash / 10 + 70);
+  for (var x = 0; x < W; x++) {
+    var foot = 46 + Math.sin(x / 27 + s.ms / 2600) * 9 + Math.sin(x / 11 - s.ms / 1900) * 4, tall = 26 + 12 * Math.sin(x / 17 + s.ms / 1300);
+    var ray = 0.45 + 0.4 * Math.sin(x / 3.1 + s.ms / 700) * Math.sin(x / 19 - s.ms / 3100);
+    for (var y = Math.max(0, Math.floor(foot - tall)); y < foot; y++) {
+      var up = (foot - y) / tall;
+      veil(x, y, mix(one, two, up), strength * ray * (1 - up) * Math.min(1, (foot - y) / 4) * 0.85);
+    }
   }
+}
+function hue(degrees) {
+  function part(n) { var k = (n + degrees / 30) % 12; return Math.round(255 * (0.6 - 0.4 * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); }
+  return part(0) << 16 | part(8) << 8 | part(4);
+}
+
+function fireworks(s) {
+  for (var i = 0; i < 5; i++) {
+    var clock = s.ms / 1900 + i * 0.37, t = clock % 1, id = Math.floor(clock) * 7 + i * 31, x = W * (0.12 + 0.76 * chance(id)), y = 14 + chance(id + 3) * 44, color = hue(chance(id + 5) * 360);
+    if (t < 0.25) { veil(x, FLOOR - (FLOOR - y) * t * 4, 0xffe9b0, 0.9); continue; }
+    var spread = Math.sqrt((t - 0.25) / 0.75) * 20;
+    for (var k = 0; k < 22; k++) {
+      var angle = k / 22 * Math.PI * 2, reach = spread * (k % 2 ? 1 : 0.6);
+      var fx = x + Math.cos(angle) * reach, fy = y + Math.sin(angle) * reach + t * t * 7, shine = Math.min(1, 1.6 - t * 1.6);
+      veil(fx, fy, k % 3 ? color : 0xffffff, shine);
+      veil(fx + 1, fy, color, shine);
+      veil(fx, fy + 1, color, shine * 0.7);
+      veil(x + Math.cos(angle) * reach * 0.8, y + Math.sin(angle) * reach * 0.8 + t * t * 6, color, (1 - t) * 0.5);
+    }
+  }
+}
+// The first ten minutes of the year, and a moment for every tenth job of the day.
+function party(date, built) {
+  return date.getMonth() === 0 && date.getDate() === 1 && date.getHours() === 0 && date.getMinutes() < 10
+    || built > 0 && built % 10 === 0 && Date.now() - grownAt < 12000;
 }
 
 function falling(s) {
@@ -336,9 +430,15 @@ function robot(s, mood, ms) {
     box(ax + side * (pose === 3 ? 9 : 6) - 1, ay - 19, 5, 5, shell);
   }
 
-  // Antenna, head and screen
-  box(x + 11, y - 5, 2, 5, edge);
-  if (mood !== "waiting" || wave) box(x + 10, y - 8, 4, 4, lamp);
+  // Antenna, or a red hat from 24 December to New Year's Day; head and screen
+  if (s.hat) {
+    for (var row = 0; row < 9; row++) box(x + 4 + row, y - 1 - row, 16 - row * 1.6, 1, row ? 0xd62839 : 0xf8fafc);
+    box(x + 3, y - 2, 18, 2, 0xf8fafc);
+    box(x + 13, y - 12, 4, 4, mood !== "waiting" || wave ? lamp : 0xf8fafc);
+  } else {
+    box(x + 11, y - 5, 2, 5, edge);
+    if (mood !== "waiting" || wave) box(x + 10, y - 8, 4, 4, lamp);
+  }
   box(x + 1, y, 22, 17, shell);
   box(x, y + 2, 24, 13, shell);
   box(x + 1, y + 16, 22, 1, edge);
@@ -476,16 +576,22 @@ function draw(d, n, config, now) {
   s.glow = l.glow;
   s.ms = now % 86400000;
   s.music = n.music;
+  s.hat = date.getMonth() === 11 && date.getDate() >= 24 || date.getMonth() === 0 && date.getDate() === 1;
+  var built = typeof n.built === "number" ? n.built : null;
   s.flash = s.storm && (s.ms % 7300 < 130 || s.ms % 7300 > 260 && s.ms % 7300 < 390);
   var mood = n.agent ? n.agent.state : hour >= 23 || hour < 7 ? n.music ? "idle" : "sleeping" : "idle";
 
   sky(s);
   stars(s);
+  if (n.music) aurora(s, n.music);
   heavens(s, now, weather);
+  if (party(date, built)) fireworks(s);
   passing(s);
   clouds(s);
   hills(s);
-  houses(s, hour);
+  if (d.gold && n.off.indexOf("tr-gold-price") < 0 && !s.storm) balloon(s, d.gold);
+  houses(s, hour, built);
+  crane(s, built);
   falling(s);
   terrace(s, mood, s.ms);
   clock(date);
