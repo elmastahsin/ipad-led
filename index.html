@@ -379,18 +379,25 @@ async function poll() {
 
 // News comes at once over a connection that stays open. Asking every few seconds would use up what ntfy.sh allows
 // one household. The connection says something at least every minute; when it is silent for longer, it is replaced.
-var stream = null, heardAt = 0;
+// After a refusal it waits, longer each time up to ten minutes: ntfy.sh blocks a household that keeps knocking.
+var stream = null, heardAt = 0, refusals = 0, retryAt = 0;
+function hangUp() {
+  if (stream) stream.close();
+  stream = null;
+  retryAt = Date.now() + Math.min(600000, 30000 * Math.pow(2, refusals++));
+}
 function listen() {
-  if (stream && (stream.readyState === 2 || Date.now() - heardAt > 150000)) {
-    stream.close();
-    stream = null;
-  }
-  if (stream || !channel) return;
+  if (stream && Date.now() - heardAt > 150000) hangUp();
+  if (stream || !channel || Date.now() < retryAt) return;
   var from = channel;
   stream = new EventSource(address(from, "/sse?since=latest"));
   heardAt = Date.now();
   function heard() { heardAt = Date.now(); }
-  stream.addEventListener("open", heard);
+  stream.addEventListener("open", function (e) {
+    heard();
+    if (e.data) refusals = 0; // ntfy.sh itself said hello
+  });
+  stream.onerror = hangUp;
   stream.addEventListener("keepalive", heard);
   stream.onmessage = function (e) {
     heard();
@@ -405,6 +412,7 @@ async function connect(code) {
   news = {};
   if (stream) stream.close();
   stream = null;
+  refusals = retryAt = 0;
   if (code) channel = await LedCrypto.open(code);
   await poll();
   listen();

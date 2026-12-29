@@ -12,7 +12,7 @@ const HERE = dirname(fileURLToPath(import.meta.url)), HOME = join(homedir(), ".c
 const CRYPTO = [join(HERE, "crypto.js"), join(HERE, "../extension/crypto.js")].find(existsSync);
 const LedCrypto = vm.runInThisContext(readFileSync(CRYPTO, "utf8") + ";LedCrypto");
 const DAILY = 150; // ntfy.sh allows 250 messages a day; the rest is for the music
-const GROWTH = 10 * 60e3;
+const GROWTH = 10 * 60e3, PAUSE = 10 * 60e3;
 const FRESH = { waiting: 12 * 3600e3, working: 2 * 3600e3, done: 5 * 60e3 };
 
 const read = (path, otherwise) => { try { return readFileSync(path, "utf8"); } catch { return otherwise; } };
@@ -74,12 +74,14 @@ async function hook() {
   const count = last.day === day ? last.count : 0;
   // With several sessions the state may stay the same for hours; then only the city's new floors are told now and then.
   const grown = jobs.count !== last.built && Date.now() - (last.at ?? 0) > GROWTH;
+  // ntfy.sh blocks a household that keeps knocking after a refusal.
+  if (Date.now() - (last.failedAt ?? 0) < PAUSE) return;
   if (state === last.state && ask === last.ask && !grown || count >= DAILY) return;
   writeFileSync(join(HOME, "last.json"), JSON.stringify({ day, count: count + 1, state, ask, built: jobs.count, at: Date.now() }));
   try {
     await send(state, jobs.count, ask);
   } catch (e) {
-    writeFileSync(join(HOME, "last.json"), JSON.stringify({ day, count: count + 1 })); // the next event tries again
+    writeFileSync(join(HOME, "last.json"), JSON.stringify({ day, count: count + 1, failedAt: Date.now() })); // tried again after the pause
     throw e;
   }
 }
