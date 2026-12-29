@@ -63,7 +63,14 @@
     xhr.send();
     return xhr.status >= 200 && xhr.status < 300 ? xhr.responseText : null;
   }
-  self.httpGet = function (url) { return get(url, 10000); };
+  // An address is asked every five minutes at most, whatever the module wants, also after a refusal: some sources
+  // allow a household only so many requests a day. A failed connection may be tried again at once.
+  var answers = {}, REST = 300000;
+  self.httpGet = function (url) {
+    var known = answers[url];
+    if (!known || Date.now() - known.at >= REST) known = answers[url] = { body: get(url, 10000), at: Date.now() };
+    return known.body;
+  };
 
   var folder = "modules/" + params[0] + "/";
   var manifest = JSON.parse(get(folder + "manifest.json", 10000));

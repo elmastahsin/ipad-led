@@ -126,6 +126,20 @@ assert.equal(overall([{ state: "done", at: 0 }, { state: "waiting", at: 0 }, { s
 assert.equal(overall([{ state: "done", at: 0 }], 6 * 60e3), null);
 console.log("ok agent-status");
 
+{
+  // A day of the gold module, which asks every two minutes by itself, also while the source refuses
+  for (const status of [200, 429]) {
+    const { box } = run("tr-gold-price", true);
+    let asked = 0, now = Date.now();
+    box.XMLHttpRequest = class { open() {} send() { asked++; this.status = status; this.responseText = API["list=altin"]; } };
+    box.Date = class extends Date { static now() { return now; } };
+    vm.runInContext("Date = this.Date", box);
+    for (let t = 0; t < 86400; t += 30) { now += 30000; box.render({}); }
+    assert.ok(asked <= 290 && asked > 200, `gold asks ${asked} times a day`);
+  }
+  console.log("ok request limit");
+}
+
 const LedCalendar = vm.runInThisContext(read("extension/calendar.js") + ";LedCalendar");
 {
   const event = (...lines) => ["BEGIN:VEVENT", ...lines, "END:VEVENT"].join("\r\n"), IST = ";TZID=Europe/Istanbul:", NY = ";TZID=America/New_York:";
