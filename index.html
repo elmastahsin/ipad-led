@@ -191,12 +191,18 @@ async function poll() {
       if (!answer.ok) problem = "ntfy.sh " + answer.status;
       var lines = answer.ok ? (await answer.text()).split("\n").filter(Boolean) : [];
       for (var i = 0; i < lines.length; i++) {
-        var message = JSON.parse(lines[i]), id = message.topic === agentTopic ? "agent" : "music";
-        if (message.event !== "message" || news[id] && news[id].id === message.id) continue;
-        var value = await LedCrypto.unseal(from.key, message.message);
-        if (from !== channel) return; // the code changed meanwhile
-        news[id] = { id: message.id, value: value };
-        GUESTS.filter(function (guest) { return guest.id === id; })[0].worker.postMessage(value);
+        try {
+          var message = JSON.parse(lines[i]), id = message.topic === agentTopic ? "agent" : "music";
+          if (message.event !== "message" || news[id] && news[id].id === message.id) continue;
+          var value = await LedCrypto.unseal(from.key, message.message);
+          if (from !== channel) return; // the code changed meanwhile
+          // Someone who knows a topic can't write news, but could send old news again or to the other topic.
+          if ((id === "agent") !== ("state" in value) || news[id] && value.at <= news[id].value.at) continue;
+          news[id] = { id: message.id, value: value };
+          GUESTS.filter(function (guest) { return guest.id === id; })[0].worker.postMessage(value);
+        } catch (e) {
+          console.log("news: unreadable message"); // must not stop the other topic
+        }
       }
     }
   } catch (e) {
@@ -212,6 +218,12 @@ async function connect(code) {
   news = {};
   if (code) channel = await LedCrypto.open(code);
   await poll();
+}
+
+// The code stays in the address only as long as it takes to add the icon, so that a link shared later doesn't carry it.
+function hideCode() {
+  if (navigator.standalone) return;
+  setTimeout(function () { history.replaceState(null, "", location.pathname + location.search); }, 10 * 60000);
 }
 
 var ask = document.getElementById("ask"), field = document.getElementById("code"), said = document.getElementById("said");
@@ -242,8 +254,9 @@ ask.onsubmit = async function (e) {
   // The home screen app has a storage of its own, so a new icon takes the code along in its address.
   // The part after # is never sent to the server.
   if (!navigator.standalone) history.replaceState(null, "", "#" + code);
+  hideCode();
   said.textContent = "Bağlandı. Mac'ten son haber " + Math.max(0, Math.round((Date.now() - last) / 60000)) + " dakika önce geldi."
-    + (navigator.standalone ? "" : " Şimdi eski LED simgesini sil, Paylaş > Ana Ekrana Ekle ile yeniden ekle.");
+    + (navigator.standalone ? "" : " Şimdi eski LED simgesini sil, Paylaş > Ana Ekrana Ekle ile yeniden ekle. Bu adresi kimseyle paylaşma, kod içinde.");
 };
 document.getElementById("close").onclick = function () { ask.hidden = true; };
 document.getElementById("forget").onclick = function () {
@@ -271,9 +284,12 @@ clock.addEventListener("touchmove", function (e) {
 
 // A code in the address is taken once; after that the one entered here counts.
 var given = LedCrypto.clean(location.hash.slice(1));
+if (given) hideCode();
 if (given && given !== localStorage.getItem("given-code")) {
+  var stored = localStorage.getItem("music-code");
   localStorage.setItem("given-code", given);
-  localStorage.setItem("music-code", given);
+  // A link from somebody else must not replace the user's own code unnoticed.
+  if (!stored || stored === given || confirm("Bu bağlantı kayıtlı Mac kodunu değiştirmek istiyor. Bağlantıyı sen oluşturmadıysan İptal'e bas.")) localStorage.setItem("music-code", given);
 }
 connect(localStorage.getItem("music-code"));
 </script>

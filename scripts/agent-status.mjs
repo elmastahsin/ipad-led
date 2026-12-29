@@ -16,7 +16,9 @@ const FRESH = { waiting: 12 * 3600e3, working: 2 * 3600e3, done: 5 * 60e3 };
 const read = (path, otherwise) => { try { return readFileSync(path, "utf8"); } catch { return otherwise; } };
 
 async function send(state) {
-  const channel = await LedCrypto.open(read(join(HOME, "code"), "").trim());
+  const code = LedCrypto.clean(read(join(HOME, "code"), ""));
+  if (!code) throw new Error("no code, run setup first"); // without one the topic and key would be the same for everybody
+  const channel = await LedCrypto.open(code);
   const body = await LedCrypto.seal(channel.key, { at: Date.now(), state });
   const answer = await fetch(channel.agentUrl, { method: "POST", body, signal: AbortSignal.timeout(8000) });
   if (!answer.ok) throw new Error("ntfy.sh: " + answer.status);
@@ -57,7 +59,9 @@ async function hook() {
     return state in FRESH ? [{ state, at: statSync(path).mtimeMs }] : [];
   });
   const state = overall(sessions, Date.now()) ?? "off", day = new Date().toDateString();
-  const last = JSON.parse(read(join(HOME, "last.json"), "{}")), count = last.day === day ? last.count : 0;
+  let last = {};
+  try { last = JSON.parse(read(join(HOME, "last.json"), "{}")); } catch { /* written by two hooks at once: start again */ }
+  const count = last.day === day ? last.count : 0;
   if (state === last.state || count >= DAILY) return;
   writeFileSync(join(HOME, "last.json"), JSON.stringify({ day, count: count + 1, state }));
   try {
@@ -71,7 +75,8 @@ async function hook() {
 async function setup() {
   const code = LedCrypto.clean(execFileSync("pbpaste", { encoding: "utf8" }));
   if (!code) throw new Error("Panoda 20 haneli kod yok. Brave'deki LED Now Playing penceresinde Kopyala'ya bas.");
-  mkdirSync(HOME, { recursive: true, mode: 0o700 });
+  mkdirSync(HOME, { recursive: true });
+  chmodSync(HOME, 0o700);
   writeFileSync(join(HOME, "code"), code, { mode: 0o600 });
   chmodSync(join(HOME, "code"), 0o600);
   if (HERE !== HOME) {

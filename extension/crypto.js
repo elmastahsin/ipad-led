@@ -24,8 +24,9 @@ var LedCrypto = (function () {
     },
     seal: async function (key, value) {
       var iv = crypto.getRandomValues(new Uint8Array(12));
-      // Padded so that the size says little about the title.
-      var plain = new TextEncoder().encode(JSON.stringify(value).padEnd(500));
+      // Padded with spaces to one size, so that the length says nothing about the title.
+      var text = new TextEncoder().encode(JSON.stringify(value)), plain = new Uint8Array(Math.max(1024, text.length)).fill(32);
+      plain.set(text);
       var sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key, plain));
       return btoa(String.fromCharCode.apply(null, iv) + String.fromCharCode.apply(null, sealed));
     },

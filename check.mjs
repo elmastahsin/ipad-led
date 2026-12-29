@@ -114,6 +114,7 @@ assert.notEqual(a.url, a.agentUrl);
 const song = { at: 1, title: "Şarkı 🎵 " + "ü".repeat(110), artist: "x".repeat(60), end: null };
 const sealed = await LedCrypto.seal(a.key, song);
 assert.ok(sealed.length < 4096 && !atob(sealed).includes("xxx"));
+assert.equal(sealed.length, (await LedCrypto.seal(a.key, { at: 1, title: "a", artist: "b", end: null })).length);
 assert.deepEqual(await LedCrypto.unseal(a.key, sealed), song);
 await assert.rejects(LedCrypto.unseal(b.key, sealed));
 console.log("ok crypto");

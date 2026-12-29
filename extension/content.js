@@ -25,7 +25,11 @@ const timer = setInterval(() => {
   // Two equal looks in a row, so that skipping through songs sends only the last one.
   const steady = now === last;
   last = now;
-  if (steady && (now !== sent || Math.abs((track?.end ?? 0) - sentEnd) > 30000)) tell(track);
+  if (!steady) return;
+  if (now !== sent) tell(track);
+  // Still playing after its announced end: on repeat, or a live stream that keeps growing. Sent once more, without an
+  // end, because ntfy.sh allows only 250 messages a day.
+  else if (track && sentEnd && Date.now() > sentEnd) tell({ ...track, end: null });
 }, 2000);
 
 addEventListener("pagehide", () => { if (sent !== "null") tell(null); });
