@@ -86,12 +86,31 @@ for (const id of readdirSync(new URL("modules/", import.meta.url)).filter((f) =>
   console.log("ok", id);
 }
 
+const { stateAfter, overall } = await import("./scripts/agent-status.mjs");
+const after = (name, before, more) => stateAfter({ hook_event_name: name, ...more }, before);
+assert.equal(after("UserPromptSubmit"), "working");
+assert.equal(after("PermissionRequest", "working"), "waiting");
+assert.equal(after("PermissionRequest", "working", { agent_id: "a" }), "waiting a");
+assert.equal(after("PostToolUse", "waiting a", { agent_id: "a" }), "working");
+assert.equal(after("PostToolUse", "waiting a", { agent_id: "b" }), undefined);
+assert.equal(after("Interrupt", "working"), null);
+assert.equal(after("PreToolUse", "working", { tool_name: "AskUserQuestion" }), "waiting");
+assert.equal(after("PostToolUse", "waiting"), "working");
+assert.equal(after("PostToolUse", "working"), undefined);
+assert.equal(after("PostToolUse", "waiting", { agent_id: "a" }), undefined);
+assert.equal(after("Stop", "working"), "done");
+assert.equal(after("SessionEnd", "done"), null);
+assert.equal(overall([{ state: "done", at: 0 }, { state: "waiting", at: 0 }, { state: "working", at: 0 }], 1000), "waiting");
+assert.equal(overall([{ state: "done", at: 0 }], 6 * 60e3), null);
+console.log("ok agent-status");
+
 const LedCrypto = vm.runInThisContext(read("extension/crypto.js") + ";LedCrypto");
 const code = LedCrypto.newCode(), a = await LedCrypto.open(code), b = await LedCrypto.open(LedCrypto.newCode());
 assert.equal(LedCrypto.clean(" " + code.toLowerCase().match(/.{4}/g).join("-")), code);
 assert.equal(LedCrypto.clean("ABC"), null);
 assert.match(a.url, /^https:\/\/ntfy\.sh\/[0-9a-f]{40}$/);
 assert.notEqual(a.url, b.url);
+assert.notEqual(a.url, a.agentUrl);
 const song = { at: 1, title: "Şarkı 🎵 " + "ü".repeat(110), artist: "x".repeat(60), end: null };
 const sealed = await LedCrypto.seal(a.key, song);
 assert.ok(sealed.length < 4096 && !atob(sealed).includes("xxx"));

@@ -36,7 +36,7 @@
 // The first module fills the top panel; the others share the grid below, four to a page.
 // `tap` lists the module's own actions, run in turn on each tap. Swiping sideways shows one module
 // alone, swiping again goes back. Swiping up or down turns the page.
-// The last module, the music, isn't on a page: while a song plays it takes the last place of each page.
+// Modules with a `slot` aren't on a page: while they have news they take that place of every page.
 var MODULES = [
   { id: "clock", rows: 27, tap: [] },
   { id: "tr-gold-price", rows: 16, tap: ["ceyrek", "tam", "ons", "gram"] },
@@ -47,19 +47,22 @@ var MODULES = [
   { id: "crypto", rows: 16, tap: [] },
   { id: "focus", rows: 16, tap: ["toggle"] },
   { id: "year", rows: 16, tap: [] },
-  { id: "music", rows: 16, tap: [] }
+  { id: "agent", rows: 16, tap: [], slot: 1 },
+  { id: "music", rows: 16, tap: [], slot: 4 }
 ];
 var GAP = 16, PER_PAGE = 4, PAGE_MS = 20000, AFTER_TOUCH_MS = 60000;
-var MUSIC = MODULES[MODULES.length - 1], PAGES = Math.ceil((MODULES.length - 2) / PER_PAGE);
-var page = 0, timer = null, playing = false;
+var GUESTS = MODULES.filter(function (module) { return module.slot; });
+var PAGES = Math.ceil((MODULES.length - 1 - GUESTS.length) / PER_PAGE);
+var page = 0, timer = null;
 var alone = null; // the panel shown by itself
 var grid = document.getElementById("grid");
 
 function visible(module, index) {
   if (alone) return alone === module.panel;
   if (!index) return true;
-  if (module === MUSIC) return playing;
-  return Math.floor((index - 1) / PER_PAGE) === page && !(playing && index % PER_PAGE === 0);
+  if (module.slot) return Boolean(module.active);
+  var slot = (index - 1) % PER_PAGE + 1;
+  return Math.floor((index - 1) / PER_PAGE) === page && !GUESTS.some(function (guest) { return guest.active && guest.slot === slot; });
 }
 
 function layout() {
@@ -100,6 +103,7 @@ MODULES.forEach(function (module, index) {
   var panel = module.panel = document.createElement("button");
   panel.className = "panel";
   panel.style.setProperty("--rows", module.rows);
+  if (module.slot === 1) panel.style.order = -1;
   panel.setAttribute("aria-label", module.id);
   panel.innerHTML = '<canvas width="192" height="' + module.rows * 3 + '"></canvas><span class="mask"></span><span class="error"></span>';
   (index ? grid : document.getElementById("top")).appendChild(panel);
@@ -141,54 +145,66 @@ addEventListener("resize", layout);
 layout();
 schedule(PAGE_MS);
 
-// Music: the browser extension on the Mac publishes the encrypted song on ntfy.sh, this page reads it.
-var channel = null, seen = null, track = null;
+// The browser extension and the Claude Code hook on the Mac publish encrypted news on ntfy.sh, this page reads it.
+var channel = null, news = {};
+var AGENT_MS = { waiting: 12 * 3600000, working: 2 * 3600000, done: 5 * 60000 };
 
-function showMusic() {
-  // A song ends by itself when no further message comes, for example because the Mac went to sleep.
-  var on = Boolean(track && track.title && Date.now() < (track.end || track.at + 4 * 3600000) + 30000);
-  if (on === playing) return;
-  playing = on;
-  if (!on && alone === MUSIC.panel) alone = null;
-  layout();
+// Until when news is worth showing. It ends by itself when no further message comes, for example because the Mac sleeps.
+var LASTS = {
+  music: function (song) { return song.title ? (song.end || song.at + 4 * 3600000) + 30000 : 0; },
+  agent: function (status) { return status.at + (AGENT_MS[status.state] || 0); }
+};
+
+function showGuests() {
+  var changed = false;
+  GUESTS.forEach(function (guest) {
+    var latest = news[guest.id], active = Boolean(latest && Date.now() < LASTS[guest.id](latest.value));
+    if (active === Boolean(guest.active)) return;
+    guest.active = active;
+    changed = true;
+    if (!active && alone === guest.panel) alone = null;
+  });
+  if (changed) layout();
 }
 
 async function poll() {
   try {
     if (channel) {
-      var from = channel;
-      var answer = await fetch(from.url + "/json?poll=1&since=latest", { cache: "no-store" });
-      var message = answer.ok && JSON.parse((await answer.text()).trim().split("\n").pop() || "null");
-      if (message && message.event === "message" && message.id !== seen) {
-        var next = await LedCrypto.unseal(from.key, message.message);
+      var from = channel, agentTopic = from.agentUrl.split("/").pop();
+      var answer = await fetch(from.url + "," + agentTopic + "/json?poll=1&since=latest", { cache: "no-store" });
+      var lines = answer.ok ? (await answer.text()).split("\n").filter(Boolean) : [];
+      for (var i = 0; i < lines.length; i++) {
+        var message = JSON.parse(lines[i]), id = message.topic === agentTopic ? "agent" : "music";
+        if (message.event !== "message" || news[id] && news[id].id === message.id) continue;
+        var value = await LedCrypto.unseal(from.key, message.message);
         if (from !== channel) return; // the code changed meanwhile
-        seen = message.id;
-        track = next;
-        if (track.title) MUSIC.worker.postMessage(track);
+        news[id] = { id: message.id, value: value };
+        GUESTS.filter(function (guest) { return guest.id === id; })[0].worker.postMessage(value);
       }
     }
   } catch (e) {
-    console.log("music: " + e);
+    console.log("news: " + e);
   }
-  showMusic();
+  showGuests();
 }
 setInterval(poll, 10000);
 
 async function connect(code) {
-  channel = seen = track = null;
+  channel = null;
+  news = {};
   if (code) channel = await LedCrypto.open(code);
   poll();
 }
 
 function askCode() {
-  var text = prompt("Müzik kodu (Brave'deki extension'da yazar). Kapatmak için boş bırak.");
+  var text = prompt("Mac kodu (Brave'deki extension'da yazar). Kapatmak için boş bırak.");
   if (text === null) return;
   var code = LedCrypto.clean(text);
   if (text.trim() && !code) return alert("Bu kod geçerli değil. 20 harf ve rakam olmalı.");
   if (code) localStorage.setItem("music-code", code);
   else localStorage.removeItem("music-code");
   connect(code);
-  alert(code ? "Kaydedildi. Mac'te YouTube çalınca şarkı burada çıkar." : "Müzik kapatıldı.");
+  alert(code ? "Kaydedildi. Mac'ten haber gelince burada çıkar." : "Mac bağlantısı kapatıldı.");
 }
 
 // Holding the clock for a second asks for the code.

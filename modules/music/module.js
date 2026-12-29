@@ -8,6 +8,7 @@ function clean(text) {
 }
 
 function receive(track) {
+  if (!track.title) return; // stopped
   var title = clean(track.title) || "MÜZİK", artist = clean(track.artist);
   if (title !== song.title) since = Date.now();
   song = { title: title, artist: artist };

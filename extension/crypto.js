@@ -1,5 +1,5 @@
-// Shared by the extension and the iPad page. One code gives both the ntfy.sh topic and the AES key,
-// and the topic doesn't reveal the key.
+// Shared by the extension and the iPad page. One code gives the ntfy.sh topics, one for the music and one for
+// the agent, and the AES key. The topics don't reveal the key.
 var LedCrypto = (function () {
   var ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 32 letters, so 20 of them are 100 random bits
 
@@ -15,9 +15,12 @@ var LedCrypto = (function () {
       return code.length === 20 && code.split("").every(function (c) { return ALPHABET.indexOf(c) >= 0; }) ? code : null;
     },
     open: async function (code) {
-      var topic = Array.from(new Uint8Array(await digest("topic:" + code)), function (b) { return ("0" + b.toString(16)).slice(-2); });
+      async function url(name) {
+        var bytes = new Uint8Array(await digest(name + ":" + code));
+        return "https://ntfy.sh/" + Array.from(bytes, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("").slice(0, 40);
+      }
       var key = await crypto.subtle.importKey("raw", await digest("key:" + code), "AES-GCM", false, ["encrypt", "decrypt"]);
-      return { url: "https://ntfy.sh/" + topic.join("").slice(0, 40), key: key };
+      return { url: await url("topic"), agentUrl: await url("agent"), key: key };
     },
     seal: async function (key, value) {
       var iv = crypto.getRandomValues(new Uint8Array(12));
