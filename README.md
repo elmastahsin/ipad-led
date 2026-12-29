@@ -8,7 +8,7 @@ An old iPad as an LED-style desk display: clock, weather, exchange rates, gold, 
 
 ![The live scene: a robot at a desk on a roof terrace in Ankara](docs/scene.webp)
 
-There are two views, the boxes above and a live scene. In the scene the sun, the moon and the weather follow the real ones, and the robot types while Claude Code works, waves when it waits for you, dances to your music and sleeps at night.
+There are two views, the boxes above and a live scene. In the scene the sun, the moon and the weather follow the real ones, and the robot types while Claude Code works, asks when it has a question, holds up a sign when it needs approval, dances to your music in five ways, and in between waters the plant, pets the cat or looks at the stars.
 
 The city is your day. It starts low every morning, and each job Claude Code finishes adds a floor, set down by a crane, with fireworks for every tenth. The balloon flies as high as gold stands that day. At night every song has northern lights in its own colours.
 
@@ -44,7 +44,7 @@ For `Interrupt` and `SessionEnd` use `"timeout": 5` instead of `"async": true`.
 
 - Songs and status travel through [ntfy.sh](https://ntfy.sh), encrypted with AES-GCM before they leave the Mac. The topics and the key come from your code. ntfy.sh sees your IP address and when messages are sent, not what they say.
 - Whoever has the code can read your messages and send their own. It is stored in the browser on both devices, in `~/.config/ipad-led/code`, and for ten minutes in the page's address so that the home screen icon can take it along. Don't share that address.
-- Every unmuted YouTube video counts as a song. The hook sends a state, the time and how many jobs were finished that day, never prompts, paths or project names.
+- Every unmuted YouTube video counts as a song. The hook sends a state, what kind of answer it waits for, the time and how many jobs were finished that day, never prompts, paths or project names.
 - The page asks open-meteo.com, genelpara.com, seismicportal.eu and coingecko.com for data. They see the iPad's IP address.
 - Pages of the same GitHub account share browser storage, so publish only pages you trust there.
 

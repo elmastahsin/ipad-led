@@ -84,6 +84,9 @@ for (const id of readdirSync(new URL("modules/", import.meta.url)).filter((f) =>
     // Every weather, hour and mood draws, with and without data
     for (const code of [0, 1, 2, 3, 45, 51, 63, 65, 73, 82, 86, 95]) for (const h of [0, 7, 12, 18, 23]) for (const state of ["working", "waiting", "done", null])
       box.draw({ weather: { now: -3, code, rise: midnight + 8 * hour, set: midnight + 18 * hour } }, { agent: state && { state }, music: code % 2 ? { title: "A" } : null, off: [] }, { city: "X" }, midnight + h * hour);
+    // Every act at every moment of it
+    for (const h of [12, 21]) for (let t = 0; t < 100000; t += 3300) for (const agent of [{ state: "working" }, { state: "done", at: 0 }, null, { state: "waiting", ask: "question" }, { state: "waiting", ask: "plan" }])
+      for (const music of [null, { title: "A" }]) if (!music || t < 20000) box.draw({}, { agent, music, off: [], built: 5 }, { city: "X" }, midnight + h * hour + t);
     box.draw({}, { agent: null, music: null, off: [] }, { city: "X" }, midnight);
   }
   if (id === "music") {
@@ -98,15 +101,15 @@ for (const id of readdirSync(new URL("modules/", import.meta.url)).filter((f) =>
 const { stateAfter, overall } = await import("./scripts/agent-status.mjs");
 const after = (name, before, more) => stateAfter({ hook_event_name: name, ...more }, before);
 assert.equal(after("UserPromptSubmit"), "working");
-assert.equal(after("PermissionRequest", "working"), "waiting");
-assert.equal(after("PermissionRequest", "working", { agent_id: "a" }), "waiting a");
-assert.equal(after("PostToolUse", "waiting a", { agent_id: "a" }), "working");
-assert.equal(after("PostToolUse", "waiting a", { agent_id: "b" }), undefined);
+assert.equal(after("PermissionRequest", "working"), "waiting - permission");
+assert.equal(after("PermissionRequest", "working", { agent_id: "a" }), "waiting a permission");
+assert.equal(after("PostToolUse", "waiting a permission", { agent_id: "a" }), "working");
+assert.equal(after("PostToolUse", "waiting a permission", { agent_id: "b" }), undefined);
 assert.equal(after("Interrupt", "working"), null);
-assert.equal(after("PreToolUse", "working", { tool_name: "AskUserQuestion" }), "waiting");
-assert.equal(after("PostToolUse", "waiting"), "working");
+assert.equal(after("PreToolUse", "working", { tool_name: "AskUserQuestion" }), "waiting - question");
+assert.equal(after("PostToolUse", "waiting - plan"), "working");
 assert.equal(after("PostToolUse", "working"), undefined);
-assert.equal(after("PostToolUse", "waiting", { agent_id: "a" }), undefined);
+assert.equal(after("PostToolUse", "waiting - plan", { agent_id: "a" }), undefined);
 assert.equal(after("Stop", "working"), "done");
 assert.equal(after("SessionEnd", "done"), null);
 assert.equal(overall([{ state: "done", at: 0 }, { state: "waiting", at: 0 }, { state: "working", at: 0 }], 1000), "waiting");

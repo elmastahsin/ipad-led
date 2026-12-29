@@ -1,5 +1,6 @@
 // What Claude Code on the Mac is doing. The page passes the decrypted state to receive().
-var state = "working";
+var state = "working", ask = null;
+var ASKS = { question: "SORU VAR", permission: "ONAY İSTER", plan: "PLAN HAZIR" };
 
 var LOOKS = {
   waiting: { text: "BEKLİYOR", color: "#FB923C" },
@@ -8,7 +9,10 @@ var LOOKS = {
 };
 var ROBOT = [".....c.....", ".....c.....", ".ccccccccc.", ".c.......c.", "cc.ee.ee.cc", "cc.ee.ee.cc", ".c.......c.", ".c..ccc..c.", ".ccccccccc.", "...c...c...", "..cc...cc.."];
 
-function receive(message) { if (LOOKS[message.state]) state = message.state; }
+function receive(message) {
+  if (LOOKS[message.state]) state = message.state;
+  ask = message.ask;
+}
 
 function draw(state, ms) {
   var look = LOOKS[state], blink = state === "waiting" && Math.floor(ms / 500) % 2;
@@ -17,7 +21,7 @@ function draw(state, ms) {
     for (var x = 0; x < row.length; x++) if (row[x] !== ".") setPixel(2 + x, 2 + y, row[x] === "e" ? eyes : look.color);
   });
   drawText("CLAUDE", 17, 2, "#F1F5F9", 1);
-  if (!blink) drawText(look.text, 17, 9, look.color, 1);
+  if (!blink) drawText(state === "waiting" && ASKS[ask] || look.text, 17, 9, look.color, 1);
 }
 
 function render() { draw(state, Date.now()); }

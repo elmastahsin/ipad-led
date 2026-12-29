@@ -380,9 +380,10 @@ function terrace(s, mood, ms) {
 
   plant(MID - 52, s, ms);
   if (s.rain || s.snow) umbrella(s);
-  robot(s, mood, ms);
-  desk(s, mood, ms);
-  var breath = Math.floor(ms / 1200) % 2;
+  var doing = act(s, mood, ms);
+  robot(s, mood, ms, doing);
+  desk(s, ms, doing);
+  var breath = Math.floor(ms / (s.music ? 250 : 1200)) % 2; // the cat nods to the music
   var fur = mix(0x7d5230, 0xe39a4a, 0.3 + s.day * 0.7);
   sprite(CAT, MID + 42, FLOOR - 4 - breath, { k: fur });
   if (breath) box(MID + 43, FLOOR, 7, 1, fur);
@@ -407,34 +408,91 @@ function umbrella(s) {
   }
 }
 
-// mood: working, waiting, done, sleeping or idle; s.music while something plays
-function robot(s, mood, ms) {
-  var beat = s.music ? Math.floor(ms / 250) % 4 : 0;
-  var x = MID - 12 + (s.music ? [-2, 0, 2, 0][beat] : 0), y = DESK - 27 + (s.music ? beat % 2 * 2 : mood === "sleeping" ? 3 : Math.floor(ms / 900) % 2);
+// What the robot does. Its moods follow the news; within a mood it goes through several things by itself.
+var DUTIES = {
+  working: ["type", "think", "type", "read", "type", "build"],
+  day: ["look", "coffee", "water", "look", "cat"],
+  evening: ["look", "coffee", "stars", "look", "cat"]
+};
+function act(s, mood, ms) {
+  if (mood === "waiting") return { name: s.ask || "permission", t: 0 };
+  if (s.music) return { name: "dance", move: Math.floor(ms / 4000) % 5, t: 0 };
+  if (mood === "sleeping") return { name: "sleep", t: 0 };
+  if (mood === "done") return { name: s.fresh ? "cheer" : "coffee", t: ms % 16000 / 16000 };
+  var list = DUTIES[mood === "working" ? "working" : s.day > 0.4 ? "day" : "evening"], span = 16000;
+  return { name: list[Math.floor(ms / span) % list.length], t: ms % span / span };
+}
+
+function robot(s, mood, ms, doing) {
+  var name = doing.name, beat = Math.floor(ms / 250) % 4, dance = name === "dance" ? doing.move : -1, wave = Math.floor(ms / 220) % 2;
+  var x = MID - 12, y = DESK - 27 + (name === "sleep" ? 3 : dance >= 0 ? 0 : Math.floor(ms / 900) % 2), left = "down", right = "down", turned = 0, step = 0;
+
+  // Away from the desk and back
+  if (name === "water" || name === "cat") {
+    var way = Math.min(1, doing.t / 0.2, (1 - doing.t) / 0.2);
+    x += Math.round((name === "water" ? -26 : 30) * way);
+    if (way < 1) step = 1 + beat % 2;
+    else if (name === "water") left = "out";
+    else right = "out";
+  }
+  var there = (name === "water" || name === "cat") && !step;
+
+  if (dance === 0) { x += [-2, 0, 2, 0][beat]; y += beat % 2 * 2; left = beat < 2 ? "up" : "down"; right = beat < 2 ? "down" : "up"; }
+  if (dance === 1) { left = beat < 2 ? "out" : "up"; right = beat < 2 ? "up" : "out"; y += beat % 2; }
+  if (dance === 2) { y -= [0, 4, 6, 3][beat]; left = right = beat ? "up" : "down"; }
+  if (dance === 3) { turned = beat; left = right = beat % 2 ? "down" : "out"; }
+  if (dance === 4) { x += Math.round(Math.sin(ms / 500) * 9); left = right = "out"; step = 1 + beat % 2; }
+  if (name === "cheer") { left = right = "up"; y -= [0, 2, 3, 1][beat]; }
+  if (name === "question") { right = wave ? "wave" : "up"; x += Math.floor(ms / 1500) % 2; }
+  if (name === "permission") right = "up";
+  if (name === "plan") left = right = "out";
+  if (name === "think") right = "chin";
+  if (name === "coffee") right = doing.t % 0.25 < 0.12 ? "chin" : "down";
+  if (name === "build") right = wave ? "up" : "out";
   if (Date.now() - poked < 1200) y -= Math.round(8 * Math.sin((Date.now() - poked) / 1200 * Math.PI));
-  var dim = 1 - s.day, shell = mix(0xf08a5d, 0x8a4a48, dim * 0.35), edge = mix(shell, 0x000000, 0.25);
+
+  var dim = 1 - s.day, shell = mix(0xf08a5d, 0x8a4a48, dim * 0.35), edge = mix(shell, 0x000000, 0.25), eye = 0xf1f5f9;
   var lamp = { working: 0x60a5fa, waiting: 0xffb020, done: 0x4ade80, sleeping: 0x475569, idle: 0xe2e8f0 }[mood];
 
-  // Body and arms
+  // Legs, body and arms
+  [[x + 6, step === 1], [x + 14, step === 2]].forEach(function (leg) {
+    var foot = FLOOR - (leg[1] || dance === 2 && beat ? 2 : 0);
+    box(leg[0], y + 28, 4, foot - y - 28, edge);
+    box(leg[0] - 1, foot - 2, 6, 2, shell);
+  });
   box(x + 5, y + 17, 14, 12, shell);
   box(x + 10, y + 20, 4, 3, lamp);
-  var wave = Math.floor(ms / 220) % 2, up = mood === "done" || s.music && beat < 2;
-  arm(x + 2, y + 18, -1, up ? 2 : 0);
-  arm(x + 19, y + 18, 1, mood === "waiting" ? 2 + wave : up || s.music && beat >= 2 ? 2 : 0);
-  function arm(ax, ay, side, pose) {
-    if (!pose) return box(ax, ay, 3, 9, edge);
-    box(ax, ay, 3, 3, edge);
-    box(ax + side * 3, ay - 3, 3, 5, edge);
-    box(ax + side * 6, ay - 9, 3, 7, edge);
-    box(ax + side * (pose === 3 ? 9 : 6), ay - 15, 3, 7, edge);
-    box(ax + side * (pose === 3 ? 9 : 6) - 1, ay - 19, 5, 5, shell);
+  var hands = { left: arm(x + 2, -1, left), right: arm(x + 19, 1, right) };
+  function arm(ax, side, pose) {
+    var ay = y + 18;
+    if (pose === "up" || pose === "wave") {
+      var reach = pose === "wave" ? 9 : 6;
+      box(ax, ay, 3, 3, edge);
+      box(ax + side * 3, ay - 3, 3, 5, edge);
+      box(ax + side * 6, ay - 9, 3, 7, edge);
+      box(ax + side * reach, ay - 15, 3, 7, edge);
+      box(ax + side * reach - 1, ay - 19, 5, 5, shell);
+      return { x: ax + side * reach + 1, y: ay - 19 };
+    }
+    if (pose === "out") {
+      for (var i = 0; i < 9; i++) box(ax + side * i, ay + 1, 3, 3, edge);
+      box(ax + side * 9 - 1, ay, 5, 5, shell);
+      return { x: ax + side * 9 + 1, y: ay + 2 };
+    }
+    if (pose === "chin") return { x: side > 0 ? x + 17 : x + 5, y: y + 13 };
+    box(ax, ay, 3, 9, edge);
+    return { x: ax + 1, y: ay + 9 };
   }
 
-  // Antenna, or a red hat from 24 December to New Year's Day; head and screen
+  // Antenna or a hat: red from 24 December to New Year's Day, yellow for building; head and screen
   if (s.hat) {
     for (var row = 0; row < 9; row++) box(x + 4 + row, y - 1 - row, 16 - row * 1.6, 1, row ? 0xd62839 : 0xf8fafc);
     box(x + 3, y - 2, 18, 2, 0xf8fafc);
     box(x + 13, y - 12, 4, 4, mood !== "waiting" || wave ? lamp : 0xf8fafc);
+  } else if (name === "build") {
+    box(x + 4, y - 5, 16, 5, 0xfacc15);
+    box(x + 7, y - 7, 10, 2, 0xfacc15);
+    box(x + 1, y - 1, 22, 2, 0xd9a406);
   } else {
     box(x + 11, y - 5, 2, 5, edge);
     if (mood !== "waiting" || wave) box(x + 10, y - 8, 4, 4, lamp);
@@ -442,19 +500,82 @@ function robot(s, mood, ms) {
   box(x + 1, y, 22, 17, shell);
   box(x, y + 2, 24, 13, shell);
   box(x + 1, y + 16, 22, 1, edge);
-  box(x + 3, y + 3, 18, 11, 0x141a2b);
-  var blink = Math.floor(ms / 160) % 26 === 0, eye = 0xf1f5f9, down = mood === "working" ? 2 : 0;
-  [x + 6, x + 14].forEach(function (ex) {
-    if (mood === "sleeping" || blink) return box(ex, y + 8, 4, 1, eye);
-    if (mood === "done") return [[0, 1], [1, 0], [2, 0], [3, 1]].forEach(function (p) { box(ex + p[0], y + 6 + p[1], 1, 2, eye); });
-    box(ex, y + 5 + down, 4, 4, eye);
-    if (mood !== "working") box(ex + 1 + (Math.floor(ms / 3000) % 3 - 1), y + 6, 2, 2, 0x141a2b);
-  });
-  if (mood === "done" || s.music) box(x + 10, y + 11, 4, 1, eye);
+  if (turned === 2) for (var v = 0; v < 3; v++) box(x + 7, y + 5 + v * 3, 10, 1, edge); // seen from behind
+  else face(x + (turned === 1 ? 5 : turned === 3 ? -5 : 0));
+  if (dance >= 0) {
+    box(x - 2, y + 4, 3, 9, 0x7ee0a1);
+    box(x + 23, y + 4, 3, 9, 0x7ee0a1);
+    if (!s.hat) { box(x + 2, y - 2, 20, 2, 0x2f3b52); box(x - 1, y, 3, 5, 0x2f3b52); box(x + 22, y, 3, 5, 0x2f3b52); }
+  }
 
-  if (mood === "waiting") bubble(x - 19, y - 9, function (bx, by) { box(bx + 6, by + 2, 3, 5, 0xd9480f); box(bx + 6, by + 8, 3, 2, 0xd9480f); });
-  if (mood === "done") bubble(x - 19, y - 9, function (bx, by) { for (var i = 0; i < 9; i++) box(bx + 3 + i, by + (i < 3 ? 5 + i : 10 - i) - 1, 1, 3, 0x15803d); });
-  if (mood === "sleeping") [0, 1, 2].forEach(function (i) {
+  function face(at) {
+    var from = Math.max(x + 1, at + 3), to = Math.min(x + 23, at + 21);
+    box(from, y + 3, to - from, 11, 0x141a2b);
+    var blink = Math.floor(ms / 160) % 26 === 0, happy = name === "cheer" || dance >= 0 && beat % 2 === 0 || there;
+    var gazeX = { think: 1, read: Math.floor(ms / 500) % 3 - 1, water: -1, cat: 1, stars: 1, question: 0 }[name], gazeY = { think: -1, stars: -1, read: 1, type: 1 }[name] || 0;
+    if (gazeX === undefined) gazeX = name === "look" ? Math.floor(ms / 3000) % 3 - 1 : 0;
+    [at + 6, at + 14].forEach(function (ex) {
+      if (ex < from || ex + 4 > to) return;
+      if (name === "sleep" || blink) return box(ex, y + 8, 4, 1, eye);
+      if (happy) return [[0, 1], [1, 0], [2, 0], [3, 1]].forEach(function (p) { box(ex + p[0], y + 6 + p[1], 1, 2, eye); });
+      box(ex, y + 5 + (name === "type" || name === "read" ? 2 : 0), 4, 4, eye);
+      if (name !== "type" && name !== "read") box(ex + 1 + gazeX, y + 6 + gazeY, 2, 2, 0x141a2b);
+    });
+    if (name === "question") box(at + 11, y + 11, 2, 1 + wave, eye);
+    else if (happy || name === "coffee") box(at + 10, y + 11, 4, 1, eye);
+  }
+
+  // Things in hand and in the air
+  if (name === "question") bubble(x - 21, y - 13 - wave, function (bx, by) { sprite(["..qqqq..", ".qq..qq.", ".....qq.", "....qq..", "...qq...", "........", "...qq...", "...qq..."], bx + 4, by + 3, { q: 0x2563eb }); });
+  if (name === "permission") {
+    box(hands.right.x, hands.right.y - 6, 1, 8, 0x8b95a8);
+    box(hands.right.x - 7, hands.right.y - 20, 15, 14, 0xffb020);
+    box(hands.right.x - 6, hands.right.y - 19, 13, 12, 0xfff7e0);
+    box(hands.right.x - 1, hands.right.y - 17, 3, 5, 0xd9480f);
+    box(hands.right.x - 1, hands.right.y - 11, 3, 2, 0xd9480f);
+  }
+  if (name === "plan") {
+    box(x - 7, y + 13, 38, 17, 0x1d4ed8);
+    box(x - 8, y + 12, 40, 1, 0xe2e8f0);
+    [[-4, 16, 10, 1], [-4, 16, 1, 9], [-4, 24, 10, 1], [5, 16, 1, 9], [6, 20, 8, 1], [14, 17, 9, 1], [14, 17, 1, 6], [22, 17, 1, 6], [14, 22, 9, 1]].forEach(function (l) { box(x + l[0] + 2, y + l[1], l[2], l[3], 0xbfdbfe); });
+  }
+  if (name === "think") {
+    box(hands.right.x - 2, hands.right.y + 1, 5, 4, shell);
+    bubble(x - 21, y - 11, function (bx, by) { for (var i = 0; i <= Math.floor(ms / 500) % 3; i++) box(bx + 3 + i * 4, by + 5, 2, 2, 0x475569); });
+  }
+  if (name === "read") {
+    box(x + 3, y + 15, 18, 12, 0xf8fafc);
+    for (var line = 0; line < 4; line++) box(x + 5, y + 17 + line * 2, [13, 10, 12, 7][line], 1, line === Math.floor(ms / 1500) % 4 ? 0x2563eb : 0xaab4c3);
+  }
+  if (name === "build") {
+    var hit = !wave;
+    box(hands.right.x, hands.right.y - 5, 1, 7, 0xa16207);
+    box(hands.right.x - 3, hands.right.y - 8, 7, 4, 0x94a3b8);
+    if (hit) for (var spark = 0; spark < 5; spark++) dot(hands.right.x - 4 + chance(spark + Math.floor(ms / 220)) * 12, hands.right.y + 4 - chance(spark + 9) * 8, 0xffe08a);
+  }
+  if (name === "coffee" && right === "chin") {
+    box(x + 13, y + 10, 6, 6, 0xf1f5f9);
+    box(x + 18, y + 12, 5, 4, shell);
+  }
+  if (name === "water" && there) {
+    var canX = hands.left.x - 5, canY = hands.left.y - 3;
+    box(canX, canY, 7, 6, 0x38bdf8);
+    box(canX - 3, canY, 3, 1, 0x0ea5e9);
+    for (var drop = 0; drop < 4; drop++) box(canX - 3 - drop % 2, canY + 1 + (ms / 60 + drop * 4) % 13, 1, 2, 0x7dd3fc);
+  }
+  if (name === "cat" && there) [0, 1].forEach(function (i) {
+    var t = (ms / 2400 + i / 2) % 1;
+    sprite(["r.r", "rrr", ".r."], Math.round(MID + 43 + i * 4 + Math.sin(t * 6) * 2), Math.round(FLOOR - 9 - t * 16), { r: mix(0xff5d7a, s.low, t * 0.7) });
+  });
+  if (name === "stars") {
+    for (var l = 0; l < 18; l++) box(x + 25 + l * 0.8, y + 9 - l * 0.6, 3, 3, l > 14 ? 0xe2e8f0 : 0x475569);
+    for (l = 0; l < 3; l++) for (var d = 0; d < 20; d++) dot(x + 31 + (l - 1) * d * 0.3, y + 8 + d, 0x334155);
+  }
+  if (name === "cheer") {
+    bubble(x - 21, y - 11, function (bx, by) { for (var i = 0; i < 9; i++) box(bx + 3 + i, by + (i < 3 ? 5 + i : 10 - i) - 1, 1, 3, 0x15803d); });
+    for (var bit = 0; bit < 24; bit++) dot(MID - 40 + chance(bit) * 80 + Math.sin(ms / 300 + bit) * 2, DESK - 50 + (chance(bit + 40) * 50 + ms / 45) % 50, hue(chance(bit + 80) * 360));
+  }
+  if (name === "sleep") [0, 1, 2].forEach(function (i) {
     var t = (ms / 2600 + i / 3) % 1;
     sprite(["zzzz", "..z.", ".z..", "zzzz"], Math.round(x + 24 + t * 14), Math.round(y - t * 22), { z: mix(0xffffff, s.low, t) });
   });
@@ -467,7 +588,7 @@ function bubble(x, y, inside) {
   inside(x, y);
 }
 
-function desk(s, mood, ms) {
+function desk(s, ms, doing) {
   var wood = mix(0x4a3030, 0xb57a4c, 0.35 + s.day * 0.65), dark = mix(wood, 0x000000, 0.35);
   box(MID - 34, DESK, 68, 3, wood);
   box(MID - 34, DESK + 3, 68, 1, dark);
@@ -475,11 +596,14 @@ function desk(s, mood, ms) {
   box(MID + 28, DESK + 4, 3, 10, dark);
 
   // The laptop, seen from behind; its light flickers while the robot types.
-  var busy = mood === "working", tap = Math.floor(ms / 130) % 2;
+  var busy = doing.name === "type", tap = Math.floor(ms / 130) % 2;
   if (busy) for (var gy = 0; gy < 12; gy++) for (var gx = -13; gx < 13; gx++) veil(MID + gx, DESK - 21 + gy, 0x7db8ff, 0.1 + 0.05 * chance(Math.floor(ms / 200)));
-  box(MID - 10, DESK - 10, 20, 10, 0x9aa4b4);
-  box(MID - 10, DESK - 10, 20, 1, 0xd5dbe4);
-  box(MID - 1, DESK - 6, 3, 3, busy ? 0x60a5fa : 0x6b7587);
+  if (doing.name === "read" || doing.name === "plan") box(MID - 11, DESK - 2, 22, 2, 0x9aa4b4); // closed
+  else {
+    box(MID - 10, DESK - 10, 20, 10, 0x9aa4b4);
+    box(MID - 10, DESK - 10, 20, 1, 0xd5dbe4);
+    box(MID - 1, DESK - 6, 3, 3, busy ? 0x60a5fa : 0x6b7587);
+  }
   if (busy) {
     box(MID - 15, DESK - 4 - tap, 5, 3, 0xd4754d);
     box(MID + 10, DESK - 5 + tap, 5, 3, 0xd4754d);
@@ -498,9 +622,10 @@ function desk(s, mood, ms) {
   }
 
   // Coffee
+  if (doing.name === "coffee" && doing.t % 0.25 < 0.12) return; // the robot has it
   box(MID + 21, DESK - 6, 6, 6, 0xf1f5f9);
   box(MID + 27, DESK - 5, 2, 3, 0xf1f5f9);
-  if (mood !== "sleeping") for (i = 0; i < 5; i++) veil(MID + 23 + Math.sin(ms / 500 + i) * 1.5, DESK - 8 - i * 2, 0xffffff, 0.5 - i * 0.09);
+  if (doing.name !== "sleep") for (i = 0; i < 5; i++) veil(MID + 23 + Math.sin(ms / 500 + i) * 1.5, DESK - 8 - i * 2, 0xffffff, 0.5 - i * 0.09);
 }
 
 // ---- Words ----
@@ -555,7 +680,7 @@ function strip(d, n, config, now, ms) {
   for (var y = STRIP; y < H; y++) for (var x = 0; x < W; x++) dot(x, y, y === STRIP ? 0x3a4152 : 0x0d0f14);
   var list = headlines(d, n, config, now), turn = Math.floor(ms / STAY), item;
   if (n.agent && n.agent.state === "waiting") {
-    if (turn % 2 === 0 || !list.length) item = ["CLAUDE BEKLİYOR", "#FFB020"];
+    if (turn % 2 === 0 || !list.length) item = [{ question: "CLAUDE SORUYOR", plan: "PLAN HAZIR" }[n.agent.ask] || "ONAY BEKLİYOR", "#FFB020"];
     turn = turn >> 1;
   }
   item = item || list[turn % list.length];
@@ -576,6 +701,8 @@ function draw(d, n, config, now) {
   s.glow = l.glow;
   s.ms = now % 86400000;
   s.music = n.music;
+  s.ask = n.agent && n.agent.ask;
+  s.fresh = n.agent && now - n.agent.at < 25000;
   s.hat = date.getMonth() === 11 && date.getDate() >= 24 || date.getMonth() === 0 && date.getDate() === 1;
   var built = typeof n.built === "number" ? n.built : null;
   s.flash = s.storm && (s.ms % 7300 < 130 || s.ms % 7300 > 260 && s.ms % 7300 < 390);

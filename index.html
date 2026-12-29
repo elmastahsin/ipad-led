@@ -344,29 +344,31 @@ function showGuests() {
   tellScene();
 }
 
+async function take(from, line) {
+  try {
+    var message = JSON.parse(line), id = message.topic === from.agentUrl.split("/").pop() ? "agent" : "music";
+    if (message.event !== "message" || news[id] && news[id].id === message.id) return;
+    var value = await LedCrypto.unseal(from.key, message.message);
+    if (from !== channel) return; // the code changed meanwhile
+    // Someone who knows a topic can't write news, but could send old news again or to the other topic.
+    if ((id === "agent") !== ("state" in value) || news[id] && value.at <= news[id].value.at) return;
+    news[id] = { id: message.id, value: value };
+    var guest = GUESTS.filter(function (one) { return one.id === id; })[0];
+    if (guest.worker) guest.worker.postMessage(value);
+  } catch (e) {
+    console.log("news: unreadable message"); // must not stop the other topic
+  }
+}
+function address(from, way) { return from.url + "," + from.agentUrl.split("/").pop() + way; }
+
 async function poll() {
   problem = null;
   try {
     if (channel) {
-      var from = channel, agentTopic = from.agentUrl.split("/").pop();
-      var answer = await fetch(from.url + "," + agentTopic + "/json?poll=1&since=latest", { cache: "no-store" });
+      var from = channel, answer = await fetch(address(from, "/json?poll=1&since=latest"), { cache: "no-store" });
       if (!answer.ok) problem = "ntfy.sh " + answer.status;
       var lines = answer.ok ? (await answer.text()).split("\n").filter(Boolean) : [];
-      for (var i = 0; i < lines.length; i++) {
-        try {
-          var message = JSON.parse(lines[i]), id = message.topic === agentTopic ? "agent" : "music";
-          if (message.event !== "message" || news[id] && news[id].id === message.id) continue;
-          var value = await LedCrypto.unseal(from.key, message.message);
-          if (from !== channel) return; // the code changed meanwhile
-          // Someone who knows a topic can't write news, but could send old news again or to the other topic.
-          if ((id === "agent") !== ("state" in value) || news[id] && value.at <= news[id].value.at) continue;
-          news[id] = { id: message.id, value: value };
-          var guest = GUESTS.filter(function (one) { return one.id === id; })[0];
-          if (guest.worker) guest.worker.postMessage(value);
-        } catch (e) {
-          console.log("news: unreadable message"); // must not stop the other topic
-        }
-      }
+      for (var i = 0; i < lines.length; i++) await take(from, lines[i]);
     }
   } catch (e) {
     problem = e.message || e.name;
@@ -374,13 +376,38 @@ async function poll() {
   }
   showGuests();
 }
-setInterval(poll, 10000);
+
+// News comes at once over a connection that stays open. Asking every few seconds would use up what ntfy.sh allows
+// one household. The connection says something at least every minute; when it is silent for longer, it is replaced.
+var stream = null, heardAt = 0;
+function listen() {
+  if (stream && (stream.readyState === 2 || Date.now() - heardAt > 150000)) {
+    stream.close();
+    stream = null;
+  }
+  if (stream || !channel) return;
+  var from = channel;
+  stream = new EventSource(address(from, "/sse?since=latest"));
+  heardAt = Date.now();
+  function heard() { heardAt = Date.now(); }
+  stream.addEventListener("open", heard);
+  stream.addEventListener("keepalive", heard);
+  stream.onmessage = function (e) {
+    heard();
+    take(from, e.data).then(showGuests);
+  };
+}
+setInterval(function () { listen(); }, 30000);
+setInterval(showGuests, 10000); // news also ends by itself
 
 async function connect(code) {
   channel = null;
   news = {};
+  if (stream) stream.close();
+  stream = null;
   if (code) channel = await LedCrypto.open(code);
   await poll();
+  listen();
 }
 
 // The code stays in the address only as long as it takes to add the icon, so that a link shared later doesn't carry it.
