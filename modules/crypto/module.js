@@ -20,8 +20,8 @@ function row(y, code, coin, color) {
   drawText(code, 3, y, color, 1);
   drawText(text, 49 - textWidth(text, 1), y, "#F1F5F9", 1);
   if (!coin) return;
-  var up = coin.usd_24h_change >= 0;
-  for (var i = 0; i < 3; i++) for (var x = 2 - i; x <= 2 + i; x++) setPixel(54 + x, y + (up ? 1 + i : 3 - i), up ? "#22C55E" : "#EF4444");
+  var up = coin.usd_24h_change >= 0, hop = Math.floor(Date.now() / 500) % 2 ? up ? -1 : 1 : 0; // the arrow moves its way
+  for (var i = 0; i < 3; i++) for (var x = 2 - i; x <= 2 + i; x++) setPixel(54 + x, y + hop + (up ? 1 + i : 3 - i), up ? "#22C55E" : "#EF4444");
 }
 
 function draw(p) {

@@ -1,0 +1,9 @@
+{
+  "name": "Canlı manzara",
+  "refreshInterval": 0.125,
+  "inputs": [
+    { "key": "city", "label": "Şehir", "type": "string", "default": "ANKARA" },
+    { "key": "lat", "label": "Enlem", "type": "string", "default": "39.93" },
+    { "key": "lon", "label": "Boylam", "type": "string", "default": "32.86" }
+  ]
+}

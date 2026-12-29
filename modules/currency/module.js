@@ -27,9 +27,10 @@ function row(y, code, color) {
   drawText(text, 47 - textWidth(text, 1), y, "#F1F5F9", 1);
   if (!rate) return;
   var up = rate.yon === "moneyUp", down = rate.yon === "moneyDown";
+  var hop = Math.floor(Date.now() / 500) % 2 ? up ? -1 : 1 : 0; // the arrow moves its way
   for (var i = 0; i < 3; i++) {
     if (!up && !down) setPixel(54 + i, y + 2, "#64748B");
-    else for (var x = 2 - i; x <= 2 + i; x++) setPixel(53 + x, y + (up ? 1 + i : 3 - i), up ? "#22C55E" : "#EF4444");
+    else for (var x = 2 - i; x <= 2 + i; x++) setPixel(53 + x, y + hop + (up ? 1 + i : 3 - i), up ? "#22C55E" : "#EF4444");
   }
 }
 

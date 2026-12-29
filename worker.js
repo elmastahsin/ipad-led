@@ -1,9 +1,9 @@
 // Runs one DevPixel module. A worker per module keeps their globals apart and lets httpGet block safely.
 (function () {
   importScripts("font.js");
-  var params = location.search.slice(1).split("&"); // module id, panel height
+  var params = location.search.slice(1).split("&"); // module id, panel height, width if not 64
   // A module's pixel is DOTS x DOTS LEDs, so that text can have finer letters. OFF: grey of an unlit LED.
-  var W = 64, H = Number(params[1]), DOTS = 3, OFF = 18;
+  var W = Number(params[2]) || 64, H = Number(params[1]), DOTS = 3, OFF = 18;
   var pixels = new Uint8ClampedArray(W * H * DOTS * DOTS * 4), dark = new Uint8ClampedArray(pixels.length);
   for (var i = 0; i < dark.length; i++) dark[i] = i % 4 === 3 ? 255 : OFF;
 
@@ -31,13 +31,14 @@
   }
   function letters(text, scale) { return String(text).toUpperCase().split("").map(function (ch) { return glyph(ch, scale); }); }
 
+  self.LEDS = { data: pixels, width: W * DOTS, height: H * DOTS }; // for modules that draw single LEDs
   self.WIDTH = W;
   self.HEIGHT = H;
   self.LANGUAGE = "tr";
   self.log = function (text) { console.log(params[0] + ": " + text); };
 
   self.setPixel = function (x, y, color) { light(Math.floor(x) * DOTS, Math.floor(y) * DOTS, DOTS, color); };
-  self.fill = function (color) { light(0, 0, W * DOTS, color); };
+  self.fill = function (color) { light(0, 0, Math.max(W, H) * DOTS, color); };
   self.clear = function () { pixels.set(dark); };
 
   self.textWidth = function (text, scale) {

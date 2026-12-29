@@ -1,1 +1,1 @@
-{ "name": "Döviz", "refreshInterval": 1, "inputs": [] }
+{ "name": "Döviz", "refreshInterval": 0.5, "inputs": [] }

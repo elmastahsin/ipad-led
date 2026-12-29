@@ -34,6 +34,11 @@
   #ask section { display: inline-block; width: 380px; max-width: 100%; margin-right: 24px; vertical-align: top; }
   #ask h2 { margin: 0 0 8px; font-size: 20px; }
   #ask p { margin: 8px 0 12px; color: #94a3b8; font-size: 15px; }
+  #ask fieldset { margin: 0 0 16px; padding: 0; border: 0; }
+  #ask legend { margin-bottom: 8px; font-size: 20px; font-weight: 700; }
+  #ask fieldset label { display: inline-flex; align-items: center; min-height: 44px; margin-right: 24px; }
+  #ask fieldset input { display: inline-block; width: 22px; height: 22px; margin: 0 10px 0 0; }
+  body.scene #top, body.scene #grid { display: none; }
   #widgets { margin: 0; padding: 0; list-style: none; }
   #widgets li { display: flex; align-items: center; border-bottom: 1px solid #3a3a3c; }
   #widgets label { display: flex; flex: 1; align-items: center; min-height: 44px; }
@@ -52,10 +57,15 @@
 <div id="top"></div>
 <div id="grid"></div>
 <form id="ask" hidden>
+  <fieldset>
+    <legend>Görünüm</legend>
+    <label><input type="radio" name="view" id="view-boxes">Kutular</label>
+    <label><input type="radio" name="view" id="view-scene">Canlı manzara</label>
+  </fieldset>
   <section>
     <h2>Kutular</h2>
     <ul id="widgets"></ul>
-    <p>Altın ve kripto ikisi de açıksa aynı kutuda dönüşümlü çıkar.</p>
+    <p>Altın ve kripto ikisi de açıksa aynı kutuda dönüşümlü çıkar. Manzarada açık olanlar alttaki yazıda geçer.</p>
   </section>
   <section>
   <h2>Mac bağlantısı</h2>
@@ -85,14 +95,16 @@ var MODULES = [
   { id: "music", name: "Müzik (çalınca)", tap: [], guest: "last" }
 ];
 var PAIR = ["tr-gold-price", "crypto"]; // take turns in one box
-var GAP = 16, PLACES = 4, PAGE_MS = 20000, TURN_MS = 10000, AFTER_TOUCH_MS = 60000;
+var GAP = 16, PLACES = 4, STEPS = 14, PAGE_MS = 20000, TURN_MS = 10000, AFTER_TOUCH_MS = 60000;
 var GUESTS = MODULES.filter(function (module) { return module.guest; });
 var first = 0, turn = 0, timer = null, restUntil = 0;
 var alone = null; // the panel shown by itself
+// The other view: one module over the whole screen instead of the clock and the boxes.
+var SCENE = { panel: null, worker: null, size: "" };
 var grid = document.getElementById("grid");
 
 // The settings: the order of the modules and those switched off. Modules added later come last and are on.
-var settings = { order: [], off: [] };
+var settings = { order: [], off: [], view: "boxes" };
 try {
   var stored = JSON.parse(localStorage.getItem("widgets"));
   if (stored && Array.isArray(stored.order) && Array.isArray(stored.off)) settings = stored;
@@ -126,7 +138,53 @@ function shown() {
   return guests("first").concat(now, guests("last"));
 }
 
+function showScene() {
+  var w = innerWidth, h = innerHeight;
+  // About 200 LEDs across, 150 when upright, in whole module pixels of 3x3.
+  var cell = Math.max(1, Math.floor(w / (w > h ? 200 : 150) * 2) / 2), columns = Math.floor(w / cell / 3), rows = Math.floor(h / cell / 3);
+  var size = columns + "x" + rows;
+  if (SCENE.worker && SCENE.size === size) return;
+  hideScene();
+  SCENE.size = size;
+  var panel = SCENE.panel = document.createElement("button");
+  panel.className = "panel scene";
+  panel.setAttribute("aria-label", "Canlı manzara. Üstüne dokununca ayarlar açılır.");
+  panel.style.width = columns * 3 * cell + "px";
+  panel.style.height = rows * 3 * cell + "px";
+  panel.style.setProperty("--cell", cell + "px");
+  panel.innerHTML = '<canvas width="' + columns * 3 + '" height="' + rows * 3 + '"></canvas><span class="mask"></span><span class="error"></span>';
+  document.body.insertBefore(panel, ask);
+  var ctx = panel.querySelector("canvas").getContext("2d"), image = ctx.createImageData(columns * 3, rows * 3);
+  var worker = SCENE.worker = new Worker("worker.js?scene&" + rows + "&" + columns);
+  worker.onmessage = function (e) {
+    image.data.set(e.data);
+    ctx.putImageData(image, 0, 0);
+  };
+  worker.onerror = function (e) { panel.querySelector(".error").textContent = "scene: " + (e.message || "yüklenemedi"); };
+  panel.onclick = function (e) {
+    // The robot jumps, the rest opens the settings.
+    var x = e.clientX / innerWidth, y = e.clientY / innerHeight;
+    if (y > 0.5 && x > 0.35 && x < 0.65) worker.postMessage("poke");
+    else openSettings();
+  };
+  tellScene();
+}
+function hideScene() {
+  if (!SCENE.worker) return;
+  SCENE.worker.terminate();
+  SCENE.panel.parentNode.removeChild(SCENE.panel);
+  SCENE.worker = null;
+}
+function tellScene() {
+  if (!SCENE.worker) return;
+  function latest(id) { return guests().some(function (guest) { return guest.id === id; }) ? news[id].value : null; }
+  SCENE.worker.postMessage({ agent: latest("agent"), music: latest("music"), off: settings.off });
+}
+
 function layout() {
+  document.body.className = settings.view;
+  if (settings.view === "scene") return showScene();
+  hideScene();
   var w = innerWidth, h = innerHeight, columns = w > h ? 2 : 1;
   var rows = PLACES / columns, now = shown();
   // Each module pixel is 3x3 LEDs, see worker.js; a cell is one LED. Half CSS pixels are whole pixels on a Retina screen.
@@ -138,6 +196,7 @@ function layout() {
   grid.style.height = small * 48 * rows + GAP * (rows - 1) + "px";
   MODULES.forEach(function (module, index) {
     var panel = module.panel, visible = alone ? alone === panel : !index || now.indexOf(module) >= 0;
+    if (visible && panel.style.display === "none") module.appear();
     panel.style.display = visible ? "" : "none";
     panel.style.order = now.indexOf(module);
     panel.style.setProperty("--cell", (alone ? snap(Math.min(w / 192, h / (module.rows * 3))) : index ? small : big) + "px");
@@ -171,8 +230,9 @@ setInterval(function () {
 // A module that is switched off has no worker, so it asks for no data.
 function sync() {
   MODULES.forEach(function (module) {
-    if (isOn(module) && !module.worker) module.start();
-    if (!isOn(module) && module.worker) {
+    var needed = isOn(module) && settings.view !== "scene";
+    if (needed && !module.worker) module.start();
+    if (!needed && module.worker) {
       module.worker.terminate();
       module.worker = null;
       if (alone === module.panel) alone = null;
@@ -192,11 +252,34 @@ MODULES.forEach(function (module, index) {
 
   var ctx = panel.querySelector("canvas").getContext("2d");
   var image = ctx.createImageData(192, module.rows * 3);
+  // A box that comes in lights up LED block by LED block, in a random order.
+  var picture = null, steps = 0, noise = [];
+  for (var n = 0; n < 64 * module.rows; n++) noise.push(Math.random());
+  function show() {
+    if (!picture) return;
+    image.data.set(picture);
+    if (steps) for (var y = 0; y < module.rows * 3; y++) for (var x = 0; x < 192; x++) {
+      if (noise[Math.floor(y / 3) * 64 + Math.floor(x / 3)] < 1 - steps / STEPS) continue;
+      var at = (y * 192 + x) * 4;
+      image.data[at] = image.data[at + 1] = image.data[at + 2] = 18;
+    }
+    ctx.putImageData(image, 0, 0);
+  }
+  module.appear = function () {
+    if (steps) return;
+    steps = STEPS;
+    (function next() {
+      show();
+      if (steps && --steps) setTimeout(next, 50);
+      else show();
+    })();
+  };
+
   module.start = function () {
     var worker = module.worker = new Worker("worker.js?" + module.id + "&" + module.rows);
     worker.onmessage = function (e) {
-      image.data.set(e.data);
-      ctx.putImageData(image, 0, 0);
+      picture = e.data;
+      if (!steps) show();
     };
     worker.onerror = function (e) {
       panel.querySelector(".error").textContent = module.id + ": " + (e.message || "yüklenemedi");
@@ -250,6 +333,7 @@ function showGuests() {
     if (!active && alone === guest.panel) alone = null;
   });
   if (changed) layout();
+  tellScene();
 }
 
 async function poll() {
@@ -304,6 +388,7 @@ function openSettings() {
   field.value = (localStorage.getItem("music-code") || "").replace(/(.{4})(?=.)/g, "$1-");
   said.textContent = "";
   listWidgets();
+  document.getElementById("view-" + (settings.view === "scene" ? "scene" : "boxes")).checked = true;
   ask.hidden = false;
 }
 
@@ -344,7 +429,15 @@ function save() {
   localStorage.setItem("widgets", JSON.stringify(settings));
   first = 0;
   sync();
+  tellScene();
 }
+["boxes", "scene"].forEach(function (view) {
+  document.getElementById("view-" + view).onchange = function () {
+    settings.view = view;
+    alone = null;
+    save();
+  };
+});
 
 ask.onsubmit = async function (e) {
   e.preventDefault();

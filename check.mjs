@@ -11,10 +11,10 @@ const API = {
   coingecko: '{"bitcoin":{"usd":48283,"usd_24h_change":0.19},"ethereum":{"usd":1548.65,"usd_24h_change":-1}}'
 };
 
-API["open-meteo"] = '{"current":{"temperature_2m":-0.4,"weather_code":3,"is_day":1},"daily":{"temperature_2m_max":[5.4],"temperature_2m_min":[-12.2]}}';
+API["open-meteo"] = '{"current":{"temperature_2m":-0.4,"weather_code":3,"is_day":1},"daily":{"temperature_2m_max":[5.4],"temperature_2m_min":[-12.2],"sunrise":[1798520580],"sunset":[1798555140]}}';
 
 function run(id, online) {
-  const height = id === "clock" ? 27 : 16;
+  const height = id === "clock" ? 27 : id === "scene" ? "51&68" : 16;
   let frame, logs = [];
   const box = { location: { search: `?${id}&${height}` }, console: { log: (t) => logs.push(t) }, setInterval() {}, postMessage: (p) => (frame = Buffer.from(p).toString("hex")) };
   box.self = box;
@@ -29,7 +29,7 @@ function run(id, online) {
     }
   };
   vm.runInContext(read("worker.js"), vm.createContext(box));
-  return { box, logs, frame: () => frame, blank: "121212ff".repeat(64 * height * 9) };
+  return { box, logs, frame: () => frame, blank: "121212ff".repeat(id === "scene" ? 204 * 153 : 64 * height * 9) };
 }
 
 for (const id of readdirSync(new URL("modules/", import.meta.url)).filter((f) => f !== "LICENSE")) {
@@ -65,6 +65,21 @@ for (const id of readdirSync(new URL("modules/", import.meta.url)).filter((f) =>
     assert.deepEqual(count(2026, 11, 29, 23, 59), { past: 362, left: 3 });
     assert.deepEqual(count(2027, 0, 1), { past: 0, left: 365 });
     assert.deepEqual(count(2028, 11, 31), { past: 365, left: 1 });
+  }
+  if (id === "scene") {
+    const { box } = on, midnight = new Date(2027, 0, 5).getTime(), hour = 3600000;
+    // Full moon on 22 January 2027, new moon on 7 January 2027
+    assert.ok(Math.abs(box.moon(Date.UTC(2027, 0, 22, 12)) - 0.5) < 0.04 && Math.min(box.moon(Date.UTC(2027, 0, 7, 20)), 1 - box.moon(Date.UTC(2027, 0, 7, 20))) < 0.04);
+    assert.deepEqual({ ...box.light(midnight + 12 * hour, { rise: midnight + 8 * hour, set: midnight + 18 * hour }) }, { day: 1, glow: 0 });
+    assert.deepEqual({ ...box.light(midnight + 8 * hour, { rise: midnight + 8 * hour, set: midnight + 18 * hour }) }, { day: 0.5, glow: 1 });
+    assert.equal(box.money("5967.4", 0), "5.967");
+    assert.equal(box.fit("Let It Be"), "Let It Be");
+    const long = box.fit("A very long song title that never ends (Official Video)");
+    assert.ok(long.endsWith("..") && box.textWidth(long, 1) <= 66, long);
+    // Every weather, hour and mood draws, with and without data
+    for (const code of [0, 1, 2, 3, 45, 51, 63, 65, 73, 82, 86, 95]) for (const h of [0, 7, 12, 18, 23]) for (const state of ["working", "waiting", "done", null])
+      box.draw({ weather: { now: -3, code, rise: midnight + 8 * hour, set: midnight + 18 * hour } }, { agent: state && { state }, music: code % 2 ? { title: "A" } : null, off: [] }, { city: "X" }, midnight + h * hour);
+    box.draw({}, { agent: null, music: null, off: [] }, { city: "X" }, midnight);
   }
   if (id === "music") {
     on.box.onmessage({ data: { title: "Şarkı – “Café” 🎵 日本", artist: "x".repeat(60) } });

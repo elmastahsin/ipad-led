@@ -6,7 +6,11 @@ An old iPad as an LED-style desk display: clock, weather, exchange rates, gold, 
 
 **[Open it](https://elmastahsin.github.io/ipad-led/)** in Safari and choose Share → Add to Home Screen. It was made for an iPad mini 3 on iOS 12. The texts are in Turkish and the place is Ankara.
 
-- **Tap the clock** to choose the boxes, change their order and connect a Mac.
+![The live scene: a robot at a desk on a roof terrace in Ankara](docs/scene.webp)
+
+There are two views, the boxes above and a live scene. In the scene the sun, the moon and the weather follow the real ones, and the robot types while Claude Code works, waves when it waits for you, dances to your music and sleeps at night.
+
+- **Tap the clock** to choose the view, the boxes and their order, and to connect a Mac.
 - **Tap** a module for its other view, for example another kind of gold, or to start the focus timer.
 - **Swipe sideways** to show one module alone, and again to go back.
 - **Swipe up or down** for the next boxes. They also change by themselves. Gold and crypto share a box and take turns.
@@ -15,7 +19,7 @@ An old iPad as an LED-style desk display: clock, weather, exchange rates, gold, 
 
 Fork the repo, turn on GitHub Pages for `main`, and change:
 
-- the place: `lat`, `lon` and `city` in `modules/weather/manifest.json`, and `lat` and `lon` in `modules/earthquake/manifest.json`
+- the place: `lat`, `lon` and `city` in the `manifest.json` of `modules/weather` and `modules/scene`, and `lat` and `lon` in `modules/earthquake/manifest.json`
 - the modules there are: the `MODULES` list in `index.html`
 
 A module is a folder with a `manifest.json` and a `module.js`, in the format of the [DevPixel community modules](https://github.com/iltekin/devpixel-community-modules). It draws on 64×16 pixels with `setPixel`, `drawText`, `textWidth`, `fill` and `clear`, and asks for data with `httpGet`. Read a module before you add it: it runs apart from the page and can't see your code or your songs, but it can contact any address.

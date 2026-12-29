@@ -49,12 +49,21 @@ function handleAction(id) { if (id === "toggle") showCity = !showCity; }
 // "+ 0" turns a rounded -0 into 0.
 function degrees(value) { return String(Math.round(value) + 0); }
 
-function draw(config, data) {
+function draw(config, data, ms) {
   var state = data ? condition(data.code) : ["cloud", "--"];
   var icon = ICONS[state[0] === "sun" && !data.day ? "moon" : state[0]];
+  var step = Math.floor(ms / 400), wet = state[0] === "rain" || state[0] === "snow", drift = data && state[0] !== "sun" ? step >> 2 & 1 : 0;
   icon.forEach(function (row, y) {
-    for (var x = 0; x < row.length; x++) if (COLORS[row[x]]) setPixel(2 + x, 2 + y, COLORS[row[x]]);
+    if (wet && y > 6 || state[0] === "storm" && y > 6 && step % 5 === 0) return;
+    for (var x = 0; x < row.length; x++) {
+      var ray = icon === ICONS.sun && (y < 3 || y > 8 || x < 2 || x > 9);
+      if (COLORS[row[x]] && !(ray && (x + y + step) % 3 === 0)) setPixel(2 + x + drift, 2 + y, COLORS[row[x]]);
+    }
   });
+  if (wet) for (var i = 0; i < 6; i++) {
+    var fallen = (state[0] === "snow" ? step >> 1 : step) + i * 3;
+    setPixel(3 + i * 2 + drift, 9 + fallen % 5, COLORS[state[0] === "snow" ? "w" : "b"]);
+  }
   if (showCity || !data) {
     drawText(config.city, 18, 2, "#F1F5F9", 1);
     drawText(state[1], 18, 9, "#93C5FD", 1);
@@ -66,5 +75,5 @@ function draw(config, data) {
   drawText(low, 63 - textWidth(low, 1), 9, "#38BDF8", 1);
 }
 
-function render(config) { load(config); draw(config, weather); }
-function preview(config) { draw(config, { now: 21, code: 2, day: true, max: 24, min: 12 }); }
+function render(config) { load(config); draw(config, weather, Date.now()); }
+function preview(config) { draw(config, { now: 21, code: 2, day: true, max: 24, min: 12 }, 0); }
