@@ -1,0 +1,41 @@
+// Dollar and euro selling prices in lira, from genelpara.com.
+var rates = null;
+var lastTry = 0;
+
+function load() {
+  // The gold module uses most of the site's 1000 requests a day, so this one asks every 10 minutes.
+  if (Date.now() - lastTry < (rates ? 600000 : 60000)) return;
+  lastTry = Date.now();
+  try {
+    var body = httpGet("https://api.genelpara.com/json/?list=doviz&sembol=USD,EUR");
+    if (!body) return;
+    var answer = JSON.parse(body);
+    if (answer.success) rates = answer.data;
+  } catch (e) {
+    log("currency fetch error: " + e);
+  }
+}
+
+function price(raw) {
+  var value = parseFloat(raw);
+  return isNaN(value) ? "--" : value.toFixed(2).replace(".", ",");
+}
+
+function row(y, code, color) {
+  var rate = rates && rates[code], text = price(rate && rate.satis);
+  drawText(code, 3, y, color, 1);
+  drawText(text, 47 - textWidth(text, 1), y, "#F1F5F9", 1);
+  if (!rate) return;
+  var up = rate.yon === "moneyUp", down = rate.yon === "moneyDown";
+  for (var i = 0; i < 3; i++) {
+    if (!up && !down) setPixel(54 + i, y + 2, "#64748B");
+    else for (var x = 2 - i; x <= 2 + i; x++) setPixel(53 + x, y + (up ? 1 + i : 3 - i), up ? "#22C55E" : "#EF4444");
+  }
+}
+
+function draw() {
+  row(2, "USD", "#4ADE80");
+  row(9, "EUR", "#60A5FA");
+}
+function render() { load(); draw(); }
+function preview() { rates = { USD: { satis: "51.68", yon: "moneyUp" }, EUR: { satis: "55.29", yon: "moneyDown" } }; draw(); }

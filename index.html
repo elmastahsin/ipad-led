@@ -32,22 +32,28 @@
 <div id="top"></div>
 <div id="grid"></div>
 <script>
-// The first module fills the top panel; the others share the grid below.
-// `tap` lists the module's own actions, run in turn on each tap. Swiping shows one module alone, swiping again goes back.
+// The first module fills the top panel; the others share the grid below, four to a page.
+// `tap` lists the module's own actions, run in turn on each tap. Swiping sideways shows one module
+// alone, swiping again goes back. Swiping up or down turns the page.
 var MODULES = [
   { id: "clock", rows: 27, tap: [] },
   { id: "tr-gold-price", rows: 16, tap: ["ceyrek", "tam", "ons", "gram"] },
   { id: "weather", rows: 16, tap: ["toggle"] },
-  { id: "people-in-space", rows: 16, tap: ["toggle"] },
-  { id: "wingelope-sky", rows: 16, tap: [] }
+  { id: "prayer", rows: 16, tap: [] },
+  { id: "currency", rows: 16, tap: [] },
+  { id: "earthquake", rows: 16, tap: [] },
+  { id: "crypto", rows: 16, tap: [] },
+  { id: "focus", rows: 16, tap: ["toggle"] },
+  { id: "year", rows: 16, tap: [] }
 ];
-var GAP = 16;
+var GAP = 16, PER_PAGE = 4, PAGE_MS = 20000, AFTER_TOUCH_MS = 60000;
+var page = 0, timer = null;
 var alone = null; // the panel shown by itself
 var grid = document.getElementById("grid");
 
 function layout() {
   var w = innerWidth, h = innerHeight, columns = w > h ? 2 : 1;
-  var rows = Math.ceil((MODULES.length - 1) / columns);
+  var rows = PER_PAGE / columns;
   // Half CSS pixels are whole pixels on a Retina screen.
   function snap(cell) { return Math.floor(cell * 2) / 2; }
   // Below the grid's share, the clock is up to twice as large per LED.
@@ -55,15 +61,28 @@ function layout() {
   var big = snap(Math.min(w / 64, (h - GAP * (rows + 2) - 16 * rows * small) / 27));
   grid.style.width = small * 64 * columns + GAP * (columns - 1) + "px";
   grid.style.height = small * 16 * rows + GAP * (rows - 1) + "px";
-  MODULES.forEach(function (module) {
+  MODULES.forEach(function (module, index) {
     var panel = module.panel;
-    panel.style.display = alone && alone !== panel ? "none" : "";
+    panel.style.display = (alone ? alone === panel : !index || Math.floor((index - 1) / PER_PAGE) === page) ? "" : "none";
     panel.style.setProperty("--cell", (alone ? snap(Math.min(w / 64, h / module.rows)) : module === MODULES[0] ? big : small) + "px");
   });
   if (alone) {
     grid.style.width = "auto";
     grid.style.height = "auto";
   }
+}
+
+function turnPage() {
+  page = (page + 1) % Math.ceil((MODULES.length - 1) / PER_PAGE);
+  layout();
+}
+// Pages turn by themselves, but wait longer after a touch.
+function schedule(ms) {
+  clearTimeout(timer);
+  timer = setTimeout(function () {
+    if (!alone) turnPage();
+    schedule(PAGE_MS);
+  }, ms);
 }
 
 MODULES.forEach(function (module, index) {
@@ -85,14 +104,21 @@ MODULES.forEach(function (module, index) {
     panel.querySelector(".error").textContent = module.id + ": " + (e.message || "yüklenemedi");
   };
 
-  var taps = 0, startX = 0;
+  var taps = 0, startX = 0, startY = 0;
   panel.onclick = function () {
+    schedule(AFTER_TOUCH_MS);
     if (module.tap.length) worker.postMessage(module.tap[taps++ % module.tap.length]);
   };
-  panel.addEventListener("touchstart", function (e) { startX = e.changedTouches[0].clientX; });
+  panel.addEventListener("touchstart", function (e) {
+    startX = e.changedTouches[0].clientX;
+    startY = e.changedTouches[0].clientY;
+  });
   panel.addEventListener("touchend", function (e) {
-    if (Math.abs(e.changedTouches[0].clientX - startX) < 60) return;
+    var dx = Math.abs(e.changedTouches[0].clientX - startX), dy = Math.abs(e.changedTouches[0].clientY - startY);
+    if (Math.max(dx, dy) < 60) return;
     e.preventDefault(); // no click after a swipe
+    schedule(AFTER_TOUCH_MS);
+    if (dy > dx && !alone) return turnPage();
     alone = alone ? null : panel;
     layout();
   });
@@ -102,6 +128,7 @@ MODULES.forEach(function (module, index) {
 document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
 addEventListener("resize", layout);
 layout();
+schedule(PAGE_MS);
 </script>
 </body>
 </html>

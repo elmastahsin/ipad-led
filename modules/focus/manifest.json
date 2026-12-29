@@ -1,0 +1,9 @@
+{
+  "name": "Odak sayacı",
+  "refreshInterval": 0.5,
+  "inputs": [
+    { "key": "work", "label": "Çalışma (dk)", "type": "int", "default": 25 },
+    { "key": "rest", "label": "Mola (dk)", "type": "int", "default": 5 }
+  ],
+  "actions": [{ "id": "toggle", "label": "Başlat / sıfırla" }]
+}
