@@ -32,6 +32,8 @@ A module is a folder with a `manifest.json` and a `module.js`, in the format of 
 
 **Music.** In Chrome or Brave open `chrome://extensions`, turn on Developer mode, choose Load unpacked and pick the `extension` folder. Its button shows a 20-character code. Tap the clock on the iPad, enter the code under "Mac bağlantısı", and add the page to the home screen once it says it is connected.
 
+**Meetings.** In Google Calendar's settings, open your calendar and copy its secret address in iCal format. Paste it into the extension. Half an hour before a meeting a cable car sets out in the scene and arrives when it starts.
+
 **Claude Code.** Copy the code in the extension, then run `node scripts/agent-status.mjs setup`. Add this hook to `~/.claude/settings.json` for `UserPromptSubmit`, `PermissionRequest`, `PostToolUse`, `PostToolUseFailure`, `Stop` and `StopFailure`, and for `PreToolUse` with the matcher `AskUserQuestion|ExitPlanMode`:
 
 ```json
@@ -44,6 +46,7 @@ For `Interrupt` and `SessionEnd` use `"timeout": 5` instead of `"async": true`.
 
 - Songs and status travel through [ntfy.sh](https://ntfy.sh), encrypted with AES-GCM before they leave the Mac. The topics and the key come from your code. ntfy.sh sees your IP address and when messages are sent, not what they say.
 - Whoever has the code can read your messages and send their own. It is stored in the browser on both devices, in `~/.config/ipad-led/code`, and for ten minutes in the page's address so that the home screen icon can take it along. Don't share that address.
+- The calendar address stays in the browser on the Mac. Only the start times of the next 24 hours are sent, never titles or guests.
 - Every unmuted YouTube video counts as a song. The hook sends a state, what kind of answer it waits for, the time and how many jobs were finished that day, never prompts, paths or project names.
 - The page asks open-meteo.com, genelpara.com, seismicportal.eu and coingecko.com for data. They see the iPad's IP address.
 - Pages of the same GitHub account share browser storage, so publish only pages you trust there.

@@ -9,7 +9,7 @@ var TALL = H > W ? 16 : 0; // room for a higher castle and tower when upright
 
 // ---- Data ----
 var data = { weather: null, gold: null, rates: null, crypto: null, quake: null };
-var news = { agent: null, music: null, off: [], built: null };
+var news = { meeting: null, agent: null, music: null, off: [], built: null };
 var tries = {}, poked = 0;
 
 var grownAt = 0; // when the latest floor came
@@ -286,6 +286,24 @@ function houses(s, hour, built) {
   });
 }
 
+// The next meeting comes by cable car: it sets out half an hour before and reaches the robot when the meeting starts.
+function cableCar(s, left) {
+  var way = Math.max(0, Math.min(1, left / 1800000)), end = { x: MID + 25, y: DESK - 33 }, start = { x: W + 8, y: FLOOR - 60 };
+  function rope(x) { var t = (x - end.x) / (start.x - end.x); return end.y + (start.y - end.y) * t + 5 * Math.sin(Math.PI * t); }
+  for (var line = end.x; line < W; line++) dot(line, rope(line), mix(0x20242f, 0x55606f, s.day));
+  box(end.x - 1, end.y - 2, 2, FLOOR - end.y + 2, 0x4b5563);
+  var x = Math.round(end.x + (start.x - end.x) * way), y = Math.round(rope(x)), sway = left > 0 ? Math.round(Math.sin(s.ms / 900) * 0.7) : 0;
+  box(x, y, 1, 4, 0x9aa3b2);
+  box(x - 6 + sway, y + 4, 13, 11, 0xdc2626);
+  box(x - 5 + sway, y + 3, 11, 1, 0xf8fafc);
+  box(x - 5 + sway, y + 6, 11, 5, s.day < 0.5 ? 0xffe08a : 0xbfe3f7);
+  // Somebody is in it and waves on arrival
+  box(x - 2 + sway, y + 7, 5, 4, 0x60a5fa);
+  dot(x - 1 + sway, y + 8, 0x0f172a);
+  dot(x + 1 + sway, y + 8, 0x0f172a);
+  if (left <= 0 && Math.floor(s.ms / 300) % 2) box(x + 4 + sway, y + 5, 1, 3, 0x60a5fa);
+}
+
 // A balloon for gold: in the middle when the price stands still, above the roofs when it rises, behind them when it falls.
 function balloon(s, gold) {
   var percent = Math.max(-1.5, Math.min(1.5, parseFloat(gold.degisim) || 0)), x = Math.round(W * 0.69 + Math.sin(s.ms / 9000) * 5);
@@ -415,6 +433,7 @@ var DUTIES = {
   evening: ["look", "coffee", "stars", "look", "cat"]
 };
 function act(s, mood, ms) {
+  if (s.left !== null && s.left <= 300000 && mood !== "waiting") return { name: "hurry", t: 0 };
   if (mood === "waiting") return { name: s.ask || "permission", t: 0 };
   if (s.music) return { name: "dance", move: Math.floor(ms / 4000) % 5, t: 0 };
   if (mood === "sleeping") return { name: "sleep", t: 0 };
@@ -446,7 +465,8 @@ function robot(s, mood, ms, doing) {
   if (name === "question") { right = wave ? "wave" : "up"; x += Math.floor(ms / 1500) % 2; }
   if (name === "permission") right = "up";
   if (name === "plan") left = right = "out";
-  if (name === "think") right = "chin";
+  if (name === "think" || name === "hurry") right = "chin";
+  if (name === "hurry") step = Math.floor(ms / 400) % 4 === 0 ? 1 : 0;
   if (name === "coffee") right = doing.t % 0.25 < 0.12 ? "chin" : "down";
   if (name === "build") right = wave ? "up" : "out";
   if (Date.now() - poked < 1200) y -= Math.round(8 * Math.sin((Date.now() - poked) / 1200 * Math.PI));
@@ -462,6 +482,11 @@ function robot(s, mood, ms, doing) {
   });
   box(x + 5, y + 17, 14, 12, shell);
   box(x + 10, y + 20, 4, 3, lamp);
+  if (s.left !== null) { // dressed for the meeting
+    box(x + 9, y + 17, 6, 2, 0xf8fafc);
+    box(x + 11, y + 18, 2, 8, 0x1d4ed8);
+    box(x + 10, y + 23, 4, 2, 0x1d4ed8);
+  }
   var hands = { left: arm(x + 2, -1, left), right: arm(x + 19, 1, right) };
   function arm(ax, side, pose) {
     var ay = y + 18;
@@ -512,7 +537,7 @@ function robot(s, mood, ms, doing) {
     var from = Math.max(x + 1, at + 3), to = Math.min(x + 23, at + 21);
     box(from, y + 3, to - from, 11, 0x141a2b);
     var blink = Math.floor(ms / 160) % 26 === 0, happy = name === "cheer" || dance >= 0 && beat % 2 === 0 || there;
-    var gazeX = { think: 1, read: Math.floor(ms / 500) % 3 - 1, water: -1, cat: 1, stars: 1, question: 0 }[name], gazeY = { think: -1, stars: -1, read: 1, type: 1 }[name] || 0;
+    var gazeX = { think: 1, read: Math.floor(ms / 500) % 3 - 1, water: -1, cat: 1, stars: 1, hurry: 1, question: 0 }[name], gazeY = { think: -1, stars: -1, read: 1, type: 1, hurry: 1 }[name] || 0;
     if (gazeX === undefined) gazeX = name === "look" ? Math.floor(ms / 3000) % 3 - 1 : 0;
     [at + 6, at + 14].forEach(function (ex) {
       if (ex < from || ex + 4 > to) return;
@@ -542,6 +567,13 @@ function robot(s, mood, ms, doing) {
   if (name === "think") {
     box(hands.right.x - 2, hands.right.y + 1, 5, 4, shell);
     bubble(x - 21, y - 11, function (bx, by) { for (var i = 0; i <= Math.floor(ms / 500) % 3; i++) box(bx + 3 + i * 4, by + 5, 2, 2, 0x475569); });
+  }
+  if (name === "hurry") {
+    box(x + 15, y + 14, 6, 6, 0x334155);
+    box(x + 16, y + 15, 4, 4, 0xf8fafc);
+    dot(x + 17, y + 16, 0x0f172a);
+    dot(x + 17 + wave, y + 17, 0xef4444);
+    box(x + 20, y + 15, 4, 4, shell);
   }
   if (name === "read") {
     box(x + 3, y + 15, 18, 12, 0xf8fafc);
@@ -674,15 +706,17 @@ function fit(text) {
   return (space > text.length / 2 ? text.slice(0, space) : text) + "..";
 }
 
-// One thing at a time, still, with a soft change every ten seconds. A waiting Claude Code gets every other turn.
+// One thing at a time, still, with a soft change every ten seconds. A waiting Claude Code or a meeting soon gets every other turn.
 var STAY = 10000, FADE = 500;
-function strip(d, n, config, now, ms) {
+function strip(s, d, n, config, now, ms) {
   for (var y = STRIP; y < H; y++) for (var x = 0; x < W; x++) dot(x, y, y === STRIP ? 0x3a4152 : 0x0d0f14);
   var list = headlines(d, n, config, now), turn = Math.floor(ms / STAY), item;
   if (n.agent && n.agent.state === "waiting") {
     if (turn % 2 === 0 || !list.length) item = [{ question: "CLAUDE SORUYOR", plan: "PLAN HAZIR" }[n.agent.ask] || "ONAY BEKLİYOR", "#FFB020"];
     turn = turn >> 1;
   }
+  if (!item && s.left !== null && turn % 2 === 0) item = [s.left <= 0 ? "TOPLANTI ŞİMDİ" : "TOPLANTI " + Math.ceil(s.left / 60000) + " DK", s.left <= 300000 ? "#F87171" : "#FACC15"];
+  else if (s.left !== null) turn = turn >> 1;
   item = item || list[turn % list.length];
   if (!item) return;
   var text = fit(item[0]), into = ms % STAY, shown = Math.min(1, (into + 125) / FADE, (STAY - into) / FADE);
@@ -701,6 +735,7 @@ function draw(d, n, config, now) {
   s.glow = l.glow;
   s.ms = now % 86400000;
   s.music = n.music;
+  s.left = n.meeting && n.meeting - now <= 1800000 ? n.meeting - now : null;
   s.ask = n.agent && n.agent.ask;
   s.fresh = n.agent && now - n.agent.at < 25000;
   s.hat = date.getMonth() === 11 && date.getDate() >= 24 || date.getMonth() === 0 && date.getDate() === 1;
@@ -719,10 +754,11 @@ function draw(d, n, config, now) {
   if (d.gold && n.off.indexOf("tr-gold-price") < 0 && !s.storm) balloon(s, d.gold);
   houses(s, hour, built);
   crane(s, built);
+  if (s.left !== null) cableCar(s, s.left);
   falling(s);
   terrace(s, mood, s.ms);
   clock(date);
-  strip(d, n, config, now, s.ms);
+  strip(s, d, n, config, now, s.ms);
 }
 
 function render(config) {

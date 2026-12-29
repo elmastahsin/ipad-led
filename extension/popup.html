@@ -5,11 +5,23 @@
   body { width: 280px; margin: 16px; font: 14px/1.5 system-ui; color-scheme: light dark; }
   code { display: block; margin: 8px 0; font: 600 16px ui-monospace, monospace; }
   p { margin: 8px 0; }
+  hr { margin: 16px 0; border: 0; border-top: 1px solid #8886; }
+  label { display: block; font-weight: 600; }
+  input { width: 100%; box-sizing: border-box; margin: 8px 0; padding: 6px; font: inherit; }
 </style>
 <b>iPad kodu</b>
 <code id="code"></code>
 <button id="copy">Kopyala</button>
-<p>iPad'de LED ekranı aç, saatin üstüne 1 saniye basılı tut ve bu kodu yaz. Kodu kimseyle paylaşma.</p>
+<p>iPad'de LED ekranı aç, saate dokun ve bu kodu yaz. Kodu kimseyle paylaşma.</p>
 <p id="status"></p>
+<hr>
+<form id="form">
+  <label for="calendar">Google Takvim, gizli iCal adresi</label>
+  <input id="calendar" type="password" autocomplete="off" placeholder="https://calendar.google.com/calendar/ical/…">
+  <button>Kaydet</button>
+</form>
+<p>Google Takvim > Ayarlar > takvimin > Takvimi entegre et. iPad'e yalnız saatler gider, başlıklar gitmez. Kapatmak için boş kaydet.</p>
+<p id="calendar-status" role="status"></p>
+<script src="calendar.js"></script>
 <script src="popup.js"></script>
 </html>

@@ -53,6 +53,14 @@ for (const id of readdirSync(new URL("modules/", import.meta.url)).filter((f) =>
     for (const minutes of [0, 59, 60, 1439, 1440, 99999]) assert.ok(25 + on.box.textWidth(on.box.ago(minutes * 60000), 1) <= 64);
   }
   if (id === "crypto") assert.equal(on.box.dollars(1234567.4), "$1,234,567");
+  if (id === "meeting") {
+    const { box } = on, m = 60000;
+    assert.equal(box.next([10 * m, 60 * m], 14 * m), 10 * m);
+    assert.equal(box.next([10 * m, 60 * m], 15 * m), 60 * m);
+    assert.equal(box.next([], 0), undefined);
+    assert.deepEqual([61 * m, 59.5 * m, 1, 0, -m].map(box.left).join(), "1 SAAT,1 SAAT,1 DK,ŞİMDİ,ŞİMDİ");
+    for (const minutes of [60, 12, 3, 0, -3]) box.draw(minutes * m, 0);
+  }
   if (id === "focus") {
     const phase = (ms) => on.box.phase(ms, 1500000, 300000);
     assert.equal(on.box.clock(phase(0).left), "25:00");
@@ -84,6 +92,8 @@ for (const id of readdirSync(new URL("modules/", import.meta.url)).filter((f) =>
     // Every weather, hour and mood draws, with and without data
     for (const code of [0, 1, 2, 3, 45, 51, 63, 65, 73, 82, 86, 95]) for (const h of [0, 7, 12, 18, 23]) for (const state of ["working", "waiting", "done", null])
       box.draw({ weather: { now: -3, code, rise: midnight + 8 * hour, set: midnight + 18 * hour } }, { agent: state && { state }, music: code % 2 ? { title: "A" } : null, off: [] }, { city: "X" }, midnight + h * hour);
+    for (const minutes of [31, 30, 12, 4, 0, -4]) for (const agent of [null, { state: "waiting", ask: "plan" }]) for (const h of [12, 21]) for (let t = 0; t < 40000; t += 9900)
+      box.draw({}, { agent, music: null, off: [], meeting: midnight + h * hour + minutes * 60000 }, { city: "X" }, midnight + h * hour + t);
     // Every act at every moment of it
     for (const h of [12, 21]) for (let t = 0; t < 100000; t += 3300) for (const agent of [{ state: "working" }, { state: "done", at: 0 }, null, { state: "waiting", ask: "question" }, { state: "waiting", ask: "plan" }])
       for (const music of [null, { title: "A" }]) if (!music || t < 20000) box.draw({}, { agent, music, off: [], built: 5 }, { city: "X" }, midnight + h * hour + t);
@@ -116,13 +126,40 @@ assert.equal(overall([{ state: "done", at: 0 }, { state: "waiting", at: 0 }, { s
 assert.equal(overall([{ state: "done", at: 0 }], 6 * 60e3), null);
 console.log("ok agent-status");
 
+const LedCalendar = vm.runInThisContext(read("extension/calendar.js") + ";LedCalendar");
+{
+  const event = (...lines) => ["BEGIN:VEVENT", ...lines, "END:VEVENT"].join("\r\n"), IST = ";TZID=Europe/Istanbul:", NY = ";TZID=America/New_York:";
+  const list = (from, to, ...parts) => LedCalendar.starts(["BEGIN:VCALENDAR", "X-WR-CALNAME:me@example.com", ...parts, "END:VCALENDAR"].join("\r\n"), Date.parse(from), Date.parse(to)).map((t) => new Date(t).toISOString().slice(0, 16));
+  const week = (...lines) => list("2027-01-04T00:00Z", "2027-01-18T00:00Z", event("UID:a", ...lines));
+  assert.deepEqual(week("DTSTART:20270105T130000Z"), ["2027-01-05T13:00"]);
+  assert.deepEqual(week("DTSTART" + IST + "20270105T130000"), ["2027-01-05T10:00"]);
+  assert.deepEqual(week("DTSTART;VALUE=DATE:20270105"), []);
+  for (const line of ["STATUS:CANCELLED", "TRANSP:TRANSPARENT", 'ATTENDEE;CN="A: B; C";PARTSTAT=DECLINED:mailto:me@exam\r\n ple.com']) assert.deepEqual(week("DTSTART:20270105T130000Z", line), [], line);
+  assert.equal(week("DTSTART:20270105T130000Z", "ATTENDEE;PARTSTAT=DECLINED:mailto:other@example.com").length, 1);
+  // A stand-up on workdays that began long ago, once skipped and once moved
+  const standUp = event("UID:s", "DTSTART" + IST + "20240101T093000", "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", "EXDATE" + IST + "20270105T093000");
+  const moved = event("UID:s", "RECURRENCE-ID" + IST + "20270106T093000", "DTSTART" + IST + "20270106T110000");
+  assert.deepEqual(list("2027-01-04T00:00Z", "2027-01-10T00:00Z", standUp, moved), ["2027-01-04T06:30", "2027-01-06T08:00", "2027-01-07T06:30", "2027-01-08T06:30"]);
+  // Every other week, until, count, the second Tuesday, the last Friday, yearly, and summer time abroad
+  assert.deepEqual(list("2027-01-01T00:00Z", "2027-02-15T00:00Z", event("UID:b", "DTSTART:20270105T100000Z", "RRULE:FREQ=WEEKLY;INTERVAL=2")), ["2027-01-05T10:00", "2027-01-19T10:00", "2027-02-02T10:00"]);
+  assert.equal(list("2027-01-01T00:00Z", "2027-02-15T00:00Z", event("UID:c", "DTSTART:20270105T100000Z", "RRULE:FREQ=DAILY;UNTIL=20270108T100000Z")).length, 4);
+  assert.deepEqual(list("2027-01-07T00:00Z", "2027-02-15T00:00Z", event("UID:d", "DTSTART:20270105T100000Z", "RRULE:FREQ=DAILY;COUNT=3")), ["2027-01-07T10:00"]);
+  assert.deepEqual(list("2027-01-01T00:00Z", "2027-03-01T00:00Z", event("UID:e", "DTSTART:20261208T100000Z", "RRULE:FREQ=MONTHLY;BYDAY=2TU")), ["2027-01-12T10:00", "2027-02-09T10:00"]);
+  assert.deepEqual(list("2027-01-01T00:00Z", "2027-03-01T00:00Z", event("UID:f", "DTSTART:20261225T100000Z", "RRULE:FREQ=MONTHLY;BYDAY=-1FR")), ["2027-01-29T10:00", "2027-02-26T10:00"]);
+  assert.deepEqual(list("2027-01-01T00:00Z", "2028-12-31T00:00Z", event("UID:g", "DTSTART:20200310T100000Z", "RRULE:FREQ=YEARLY")), ["2027-03-10T10:00", "2028-03-10T10:00"]);
+  assert.deepEqual(list("2027-03-08T00:00Z", "2027-03-20T00:00Z", event("UID:h", "DTSTART" + NY + "20270308T090000", "RRULE:FREQ=WEEKLY")), ["2027-03-08T14:00", "2027-03-15T13:00"]);
+  assert.ok(LedCalendar.valid("https://calendar.google.com/calendar/ical/a%40b.c/private-0/basic.ics"));
+  for (const url of ["http://calendar.google.com/calendar/ical/a/b.ics", "https://evil.example/calendar.google.com/calendar/ical/a.ics", "https://calendar.google.com/calendar/u/0/r"]) assert.ok(!LedCalendar.valid(url), url);
+  console.log("ok calendar");
+}
+
 const LedCrypto = vm.runInThisContext(read("extension/crypto.js") + ";LedCrypto");
 const code = LedCrypto.newCode(), a = await LedCrypto.open(code), b = await LedCrypto.open(LedCrypto.newCode());
 assert.equal(LedCrypto.clean(" " + code.toLowerCase().match(/.{4}/g).join("-")), code);
 assert.equal(LedCrypto.clean("ABC"), null);
 assert.match(a.url, /^https:\/\/ntfy\.sh\/[0-9a-f]{40}$/);
 assert.notEqual(a.url, b.url);
-assert.notEqual(a.url, a.agentUrl);
+assert.equal(new Set([a.url, a.agentUrl, a.meetingUrl]).size, 3);
 const song = { at: 1, title: "Şarkı 🎵 " + "ü".repeat(110), artist: "x".repeat(60), end: null };
 const sealed = await LedCrypto.seal(a.key, song);
 assert.ok(sealed.length < 4096 && !atob(sealed).includes("xxx"));
