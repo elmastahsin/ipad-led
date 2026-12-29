@@ -146,7 +146,7 @@ layout();
 schedule(PAGE_MS);
 
 // The browser extension and the Claude Code hook on the Mac publish encrypted news on ntfy.sh, this page reads it.
-var channel = null, news = {};
+var channel = null, news = {}, problem = null;
 var AGENT_MS = { waiting: 12 * 3600000, working: 2 * 3600000, done: 5 * 60000 };
 
 // Until when news is worth showing. It ends by itself when no further message comes, for example because the Mac sleeps.
@@ -168,10 +168,12 @@ function showGuests() {
 }
 
 async function poll() {
+  problem = null;
   try {
     if (channel) {
       var from = channel, agentTopic = from.agentUrl.split("/").pop();
       var answer = await fetch(from.url + "," + agentTopic + "/json?poll=1&since=latest", { cache: "no-store" });
+      if (!answer.ok) problem = "ntfy.sh " + answer.status;
       var lines = answer.ok ? (await answer.text()).split("\n").filter(Boolean) : [];
       for (var i = 0; i < lines.length; i++) {
         var message = JSON.parse(lines[i]), id = message.topic === agentTopic ? "agent" : "music";
@@ -183,6 +185,7 @@ async function poll() {
       }
     }
   } catch (e) {
+    problem = e.message || e.name;
     console.log("news: " + e);
   }
   showGuests();
@@ -193,26 +196,42 @@ async function connect(code) {
   channel = null;
   news = {};
   if (code) channel = await LedCrypto.open(code);
-  poll();
+  await poll();
 }
 
-function askCode() {
-  var text = prompt("Mac kodu (Brave'deki extension'da yazar). Kapatmak için boş bırak.");
+async function askCode() {
+  var text = prompt("Mac kodu (Brave'deki LED Now Playing eklentisinde yazar). Kapatmak için boş bırak.");
   if (text === null) return;
   var code = LedCrypto.clean(text);
-  if (text.trim() && !code) return alert("Bu kod geçerli değil. 20 harf ve rakam olmalı.");
+  if (text.trim() && !code) return alert("Bu kod geçerli değil. 20 harf ve rakam olmalı, 0, 1, I ve O bulunmaz.");
   if (code) localStorage.setItem("music-code", code);
   else localStorage.removeItem("music-code");
-  connect(code);
-  alert(code ? "Kaydedildi. Mac'ten haber gelince burada çıkar." : "Mac bağlantısı kapatıldı.");
+  try {
+    await connect(code);
+  } catch (e) {
+    problem = e.message || e.name;
+  }
+  if (!code) return alert("Mac bağlantısı kapatıldı.");
+  if (problem) return alert("Kod kaydedildi ama bağlanamadı: " + problem);
+  var last = Math.max.apply(null, Object.keys(news).map(function (id) { return news[id].value.at; }));
+  if (last > 0) alert("Bağlandı. Mac'ten son haber " + Math.max(0, Math.round((Date.now() - last) / 60000)) + " dakika önce geldi.");
+  else alert("Kod kaydedildi ama bu kodla hiç haber yok. Kodu eklentidekiyle karşılaştır.");
 }
 
-// Holding the clock for a second asks for the code.
-var hold = null;
-MODULES[0].panel.addEventListener("touchstart", function () { hold = setTimeout(askCode, 1000); });
-["touchend", "touchmove", "touchcancel"].forEach(function (name) {
-  MODULES[0].panel.addEventListener(name, function () { clearTimeout(hold); });
+// Without a code a tap on the clock asks for it; later, holding the clock for a second does.
+var clock = MODULES[0].panel, hold = null, holdX = 0, holdY = 0;
+clock.addEventListener("click", function () { if (!channel) askCode(); });
+clock.addEventListener("touchstart", function (e) {
+  holdX = e.changedTouches[0].clientX;
+  holdY = e.changedTouches[0].clientY;
+  clearTimeout(hold);
+  hold = setTimeout(function () { if (channel) askCode(); }, 1000);
 });
+clock.addEventListener("touchmove", function (e) {
+  // A resting finger always moves a little.
+  if (Math.abs(e.changedTouches[0].clientX - holdX) + Math.abs(e.changedTouches[0].clientY - holdY) > 30) clearTimeout(hold);
+});
+["touchend", "touchcancel"].forEach(function (name) { clock.addEventListener(name, function () { clearTimeout(hold); }); });
 connect(localStorage.getItem("music-code"));
 </script>
 </body>
