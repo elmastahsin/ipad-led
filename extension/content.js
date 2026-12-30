@@ -8,6 +8,7 @@ function current() {
   return {
     title: (meta?.title || document.title.replace(/^\(\d+\) | - YouTube( Music)?$/g, "")).slice(0, 120),
     artist: (meta?.artist || "").slice(0, 60),
+    app: location.hostname === "music.youtube.com" ? "ytmusic" : "youtube",
     end: Number.isFinite(video.duration) ? Date.now() + (video.duration - video.currentTime) * 1000 / video.playbackRate : null
   };
 }

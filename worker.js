@@ -56,6 +56,19 @@
     });
   };
 
+  // The sign of the app that plays, round a middle given in LEDs and r high to each side. Returns false for an unknown app.
+  self.drawLogo = function (app, cx, cy, r) {
+    if (app !== "youtube" && app !== "ytmusic") return false;
+    var wide = app === "youtube" ? Math.round(r * 1.4) : r;
+    for (var y = -r; y <= r; y++) for (var x = -wide; x <= wide; x++) {
+      var far = Math.sqrt(x * x + y * y), corner = Math.max(0, Math.abs(x) - wide + r / 3) + Math.max(0, Math.abs(y) - r + r / 3);
+      if (app === "youtube" ? corner > r / 3 + 0.5 : far > r + 0.3) continue;
+      var size = app === "youtube" ? r * 0.65 : r * 0.5, play = x >= -size * 0.6 && Math.abs(y) <= (size - x) * 0.6, ring = app === "ytmusic" && Math.abs(far - r * 0.68) < 0.5;
+      light(cx + x, cy + y, 1, play || ring ? "#FFFFFF" : "#FF0000");
+    }
+    return true;
+  };
+
   function get(url, timeout) {
     var xhr = new XMLHttpRequest();
     xhr.open("GET", url, false);

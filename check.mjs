@@ -123,6 +123,12 @@ for (const id of readdirSync(new URL("modules/", import.meta.url)).filter((f) =>
   if (id === "music") {
     on.box.onmessage({ data: { title: "Şarkı – “Café” 🎵 日本", artist: "x".repeat(60) } });
     assert.equal(on.box.song.title, 'Şarkı - "Café"');
+    for (const app of ["youtube", "ytmusic", undefined, "other"]) {
+      on.box.clear();
+      on.box.draw({ title: "", artist: "", app }, 0);
+      const red = on.box.LEDS.data.slice(0, 192 * 21 * 4).some((v, i, all) => i % 4 === 0 && v === 255 && all[i + 1] < 20);
+      assert.equal(red, app === "youtube" || app === "ytmusic", "logo " + app);
+    }
     for (const ms of [0, 5000, 99999]) on.box.draw(on.box.song, ms);
     assert.deepEqual(on.logs, []);
   }

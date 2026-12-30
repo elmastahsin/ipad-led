@@ -68,7 +68,7 @@ For `Interrupt` and `SessionEnd` use `"timeout": 5` instead of `"async": true`.
 - Songs and status travel through [ntfy.sh](https://ntfy.sh), encrypted with AES-GCM before they leave the Mac. The topics and the key come from your code. ntfy.sh sees your IP address and when messages are sent, not what they say.
 - Whoever has the code can read your messages and send their own. It is stored in the browser on both devices, in `~/.config/ipad-led/code`, and for ten minutes in the page's address so that the home screen icon can take it along. Don't share that address.
 - The calendar address stays in the browser on the Mac. Only the start times of the next 24 hours are sent, never titles or guests.
-- Every unmuted YouTube video counts as a song. The hook sends a state, what kind of answer it waits for, the time and how many answers were finished that day, never prompts, paths or project names.
+- Every unmuted YouTube video counts as a song. The message also says whether YouTube or YouTube Music plays it, for the logo. The hook sends a state, what kind of answer it waits for, the time and how many answers were finished that day, never prompts, paths or project names.
 - The page asks open-meteo.com, genelpara.com, seismicportal.eu and coingecko.com for data. They see the iPad's IP address. When genelpara.com refuses because its daily limit is used up, prices worked out from coingecko.com stand in; gold is then marked with "~", because it differs a little from the price in Turkey.
 - Pages of the same GitHub account share browser storage, so publish only pages you trust there.
 

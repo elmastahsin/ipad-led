@@ -800,6 +800,7 @@ function desk(s, ms, doing) {
     var t = (ms / 3200 + i / 4) % 1;
     sprite(["..nn", "..n.", "..n.", "nnn.", "nnn."], Math.round(MID - 30 + Math.sin(t * 9 + i) * 7), Math.round(DESK - 18 - t * 34), { n: mix([0xffd166, 0x7ee0a1, 0x8ec5ff, 0xff9eb5][i], s.low, t * 0.8) });
   }
+  if (s.music) drawLogo(s.music.app, MID - 31, DESK - 22 - (thump ? 1 : 0), 6);
 
   // Coffee
   if (doing.name === "coffee" && doing.t % 0.25 < 0.12) return; // the robot has it

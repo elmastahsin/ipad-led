@@ -11,7 +11,7 @@ function receive(track) {
   if (!track.title) return; // stopped
   var title = clean(track.title) || "MÜZİK", artist = clean(track.artist);
   if (title !== song.title) since = Date.now();
-  song = { title: title, artist: artist };
+  song = { title: title, artist: artist, app: track.app };
 }
 
 // Text in the space right of the bars; text that is too long scrolls round.
@@ -27,11 +27,12 @@ function draw(song, ms) {
   line(song.title, 2, "#F1F5F9", ms);
   line(song.artist, 9, "#93C5FD", ms);
   for (var y = 0; y < HEIGHT; y++) for (var x = 0; x < 13; x++) setPixel(x, y, "#000000");
+  var top = drawLogo(song.app, 19, 12, 9) ? 2 : 4; // the bars are lower under a logo
   for (var bar = 0; bar < 3; bar++) {
-    var height = 3 + Math.round(4 * (1 + Math.sin(ms / (170 + bar * 60) + bar * 2)));
+    var height = top - 1 + Math.round(top * (1 + Math.sin(ms / (170 + bar * 60) + bar * 2)));
     for (var h = 0; h < height; h++) for (var w = 0; w < 2; w++) setPixel(2 + bar * 3 + w, 13 - h, h > 8 ? "#EF4444" : h > 5 ? "#FACC15" : "#22C55E");
   }
 }
 
 function render() { draw(song, Date.now() - since); }
-function preview() { draw({ title: "SONG", artist: "ARTIST" }, 0); }
+function preview() { draw({ title: "SONG", artist: "ARTIST", app: "youtube" }, 0); }
